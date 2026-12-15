@@ -40,6 +40,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run dist:linux
+      - name: Desktop-Datei der .deb prüfen (Name, Exec mit %U, MimeType)
+        run: |
+          mkdir deb-x && dpkg-deb -x release/*.deb deb-x
+          ls deb-x/usr/share/applications/
+          cat deb-x/usr/share/applications/*.desktop
+          grep -q 'x-scheme-handler/https' deb-x/usr/share/applications/*.desktop
+          grep -Eq '^Exec=.*%U' deb-x/usr/share/applications/*.desktop
       - uses: actions/upload-artifact@v4
         with:
           name: wisp-linux

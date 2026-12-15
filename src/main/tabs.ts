@@ -112,6 +112,7 @@ export class TabManager {
       openTab: (u) => this.open(u),
       searchUrl: () => this.host.settings.searchUrl,
       bookmark: (u, t) => this.host.toggleBookmark(u, t),
+      ai: { name: () => this.host.aiName(), ask: (k, t) => this.host.askAi(k, t) },
     });
     wc.setWindowOpenHandler(({ url }) => {
       if (/^https?:/i.test(url)) this.open(url);

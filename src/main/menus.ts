@@ -6,6 +6,7 @@ export interface MenuCtx {
   openTab: (url: string) => void;
   searchUrl: () => string;
   bookmark?: (url: string, title: string) => void;
+  ai?: { name: () => string; ask: (kind: 'explain' | 'translate' | 'summarize', text?: string) => void };
 }
 
 /** Rechtsklick-Menü für Webinhalte (Tabs und KI-Seitenleiste). */
@@ -34,6 +35,11 @@ export function attachContextMenu(wc: WebContents, ctx: MenuCtx): void {
     } else if (p.selectionText) {
       t.push({ role: 'copy' });
       const q = p.selectionText.trim().slice(0, 60);
+      if (ctx.ai) {
+        const ai = ctx.ai;
+        t.push({ label: `Mit ${ai.name()} erklären`, click: () => ai.ask('explain', p.selectionText) });
+        t.push({ label: `Mit ${ai.name()} übersetzen`, click: () => ai.ask('translate', p.selectionText) });
+      }
       if (q) t.push({ label: `Suchen nach „${q}“`, click: () => ctx.openTab(ctx.searchUrl().replace('%s', encodeURIComponent(p.selectionText))) });
     }
     if (!p.isEditable && !p.selectionText && !p.linkURL) {
@@ -41,6 +47,10 @@ export function attachContextMenu(wc: WebContents, ctx: MenuCtx): void {
       t.push({ label: 'Zurück', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() });
       t.push({ label: 'Vor', enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() });
       t.push({ label: 'Neu laden', click: () => wc.reload() });
+      if (ctx.ai && isWebUrl(wc.getURL())) {
+        const ai = ctx.ai;
+        t.push({ type: 'separator' }, { label: `Seite mit ${ai.name()} zusammenfassen`, accelerator: 'Ctrl+Shift+Y', click: () => ai.ask('summarize') });
+      }
       if (ctx.bookmark && isWebUrl(wc.getURL())) {
         t.push({ type: 'separator' }, { label: 'Lesezeichen hinzufügen/entfernen', click: () => ctx.bookmark!(wc.getURL(), wc.getTitle()) });
       }

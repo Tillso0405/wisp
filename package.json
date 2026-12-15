@@ -1,6 +1,6 @@
 {
   "name": "wisp",
-  "version": "1.2.0",
+  "version": "2.0.0",
   "description": "Wisp - schlanker, anpassbarer Browser mit KI-Seitenleiste und Adblocker",
   "main": "dist/main/main.js",
   "scripts": {
@@ -97,7 +97,12 @@
           "StartupWMClass": "Wisp"
         }
       },
-      "syncDesktopName": true
+      "syncDesktopName": true,
+      "mimeTypes": [
+        "x-scheme-handler/http",
+        "x-scheme-handler/https",
+        "text/html"
+      ]
     },
     "deb": {
       "maintainer": "Wisp <Tillso0405@users.noreply.github.com>",
