@@ -1,5 +1,6 @@
 import { WebContentsView, session } from 'electron';
-import { CHROME_H, Host } from './host';
+import { Host } from './host';
+import { attachContextMenu } from './menus';
 import type { AiSite } from './settings';
 import type { TabManager } from './tabs';
 
@@ -75,6 +76,7 @@ export class Sidebar {
     const wc = view.webContents;
     wc.setUserAgent(this.ua);
     this.host.attachKeys(wc);
+    attachContextMenu(wc, { win: () => this.host.win, openTab: (u) => this.tabs.open(u), searchUrl: () => this.host.settings.searchUrl });
     const siteBase = baseDomain(new URL(site.url).hostname);
     wc.setWindowOpenHandler(({ url }) => {
       try {
@@ -142,8 +144,9 @@ export class Sidebar {
   layout(w: number, h: number): void {
     const width = this.host.settings.sidebarWidth;
     const x = this.host.settings.sidebarSide === 'left' ? 0 : Math.max(0, w - width);
-    this.views.get(this.active)?.setBounds(
-      this.open ? { x, y: CHROME_H, width, height: Math.max(0, h - CHROME_H) } : { x: 0, y: 0, width: 0, height: 0 },
-    );
+    const top = this.host.chromeH;
+    const view = this.views.get(this.active);
+    view?.setVisible(!this.host.fullscreen);
+    view?.setBounds(this.open ? { x, y: top, width, height: Math.max(0, h - top) } : { x: 0, y: 0, width: 0, height: 0 });
   }
 }

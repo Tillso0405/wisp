@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vorlage für die SignPath-Artefaktkonfiguration (wird in der SignPath-Oberfläche hinterlegt, Slug "initial").
+     Das hochgeladene GitHub-Artefakt ist ein ZIP mit dem MSI und der portablen EXE. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <msi-file path="Wisp-*-setup.msi">
+      <authenticode-sign/>
+    </msi-file>
+    <pe-file path="Wisp-*-portable.exe">
+      <authenticode-sign/>
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

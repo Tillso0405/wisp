@@ -2,11 +2,26 @@ import { WebContents, WebContentsView, shell } from 'electron';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { AdBlock } from './adblock';
-import { CHROME_H, Host } from './host';
+import { Host } from './host';
+import { attachContextMenu } from './menus';
+import { toUrl, upgradeHttps } from './url';
 import type { TabInfo } from '../shared';
 
-export const NEWTAB_URL = pathToFileURL(path.join(__dirname, '..', 'renderer', 'newtab.html')).href;
-export const SETTINGS_URL = pathToFileURL(path.join(__dirname, '..', 'renderer', 'settings.html')).href;
+const rend = (f: string) => pathToFileURL(path.join(__dirname, '..', 'renderer', f)).href;
+export const NEWTAB_URL = rend('newtab.html');
+export const SETTINGS_URL = rend('settings.html');
+export const LIBRARY_URL = rend('library.html');
+export const ERROR_URL = rend('error.html');
+/** Interne Seiten, die die Preload-API (Einstellungen, Verlauf, …) bekommen. */
+export const INTERNAL_URLS = [SETTINGS_URL, LIBRARY_URL];
+
+export const stripHash = (u: string) => u.split('#')[0].split('?')[0];
+export const isInternal = (u: string) => INTERNAL_URLS.includes(stripHash(u));
+
+interface ClosedTab {
+  url: string;
+  title: string;
+}
 
 class Tab {
   view: WebContentsView | null = null;
@@ -21,19 +36,11 @@ class Tab {
   }
 }
 
-export function toUrl(input: string, searchUrl: string): string | null {
-  const t = input.trim();
-  if (!t) return null;
-  if (/^https?:\/\//i.test(t)) return t;
-  if (/^(localhost|(\d{1,3}\.){3}\d{1,3})(:\d+)?([/?#].*)?$/i.test(t)) return 'http://' + t;
-  if (!/\s/.test(t) && /^[^\s/]+\.[a-z]{2,}(:\d+)?([/?#].*)?$/i.test(t)) return 'https://' + t;
-  return searchUrl.replace('%s', encodeURIComponent(t));
-}
-
 export class TabManager {
   tabs: Tab[] = [];
   activeId = -1;
   private nextId = 1;
+  private closed: ClosedTab[] = [];
 
   constructor(private host: Host, private adblock: AdBlock) {}
 
@@ -52,31 +59,66 @@ export class TabManager {
     }));
   }
 
-  /** Aktuelle Anzahl blockierter Requests der aktiven Seite. */
+  /** Für Sitzungswiederherstellung. */
+  snapshot(): { tabs: { url: string; title: string }[]; active: number } {
+    return {
+      tabs: this.tabs.map((t) => ({ url: t.url, title: t.title })),
+      active: Math.max(0, this.tabs.findIndex((t) => t.id === this.activeId)),
+    };
+  }
+
+  /** Tabs wiederherstellen; nur der aktive wird wirklich geladen, der Rest schläft. */
+  restore(items: { url: string; title: string }[], active: number): boolean {
+    const valid = items.filter((i) => i && typeof i.url === 'string' && /^(https?:|file:)/i.test(i.url)).slice(0, 60);
+    if (!valid.length) return false;
+    const ids: number[] = [];
+    for (const i of valid) {
+      const t = new Tab(this.nextId++);
+      t.url = i.url;
+      t.title = typeof i.title === 'string' ? i.title.slice(0, 200) : i.url;
+      t.lastActive = 0; // gilt als sofort schlafbar
+      this.tabs.push(t);
+      ids.push(t.id);
+    }
+    this.switchTo(ids[Math.min(Math.max(0, active), ids.length - 1)]);
+    return true;
+  }
+
   blockedActive(): number {
     const wc = this.active?.wc;
     return wc ? this.adblock.count(wc.id) : 0;
   }
 
+  private load(wc: WebContents, url: string): void {
+    const target = this.host.settings.httpsOnly ? upgradeHttps(url) : url;
+    wc.loadURL(target).catch(() => {});
+  }
+
   private createView(tab: Tab): WebContentsView {
-    const isSettings = tab.url === SETTINGS_URL;
     const view = new WebContentsView({
       webPreferences: {
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
-        ...(isSettings ? { preload: path.join(__dirname, '..', 'preload', 'settings-preload.js') } : {}),
+        ...(isInternal(tab.url) ? { preload: path.join(__dirname, '..', 'preload', 'internal-preload.js') } : {}),
       },
     });
     const wc = view.webContents;
     tab.view = view;
     this.host.attachKeys(wc);
+    attachContextMenu(wc, {
+      win: () => this.host.win,
+      openTab: (u) => this.open(u),
+      searchUrl: () => this.host.settings.searchUrl,
+      bookmark: (u, t) => this.host.toggleBookmark(u, t),
+    });
     wc.setWindowOpenHandler(({ url }) => {
       if (/^https?:/i.test(url)) this.open(url);
       return { action: 'deny' };
     });
     wc.on('page-title-updated', (_e, title) => {
       tab.title = title || tab.title;
+      if (/^https?:/i.test(tab.url)) this.host.visited(tab.url, tab.title);
       this.host.changed();
     });
     wc.on('page-favicon-updated', (_e, favs) => {
@@ -86,14 +128,27 @@ export class TabManager {
     wc.on('did-start-navigation', (d) => {
       if (d.isMainFrame && !d.isSameDocument) this.adblock.reset(wc.id);
     });
-    const urlUpdate = (_e: unknown, url: string) => {
+    const urlUpdate = (url: string) => {
+      if (url.startsWith(ERROR_URL)) return; // Fehlerseite: Original-URL im Tab behalten
       tab.url = url;
+      if (/^https?:/i.test(url)) this.host.visited(url, tab.title);
       this.host.changed();
     };
-    wc.on('did-navigate', urlUpdate);
+    wc.on('did-navigate', (_e, url) => urlUpdate(url));
     wc.on('did-navigate-in-page', (_e, url, isMain) => {
-      if (isMain) urlUpdate(null, url);
+      if (isMain) urlUpdate(url);
     });
+    // HTTPS-only: Navigationen und Weiterleitungen auf http:// hochstufen (ohne webRequest, das gehört dem Adblocker)
+    const upgrade = (details: { url: string; preventDefault(): void }) => {
+      if (!this.host.settings.httpsOnly) return;
+      const up = upgradeHttps(details.url);
+      if (up !== details.url) {
+        details.preventDefault();
+        wc.loadURL(up).catch(() => {});
+      }
+    };
+    wc.on('will-navigate', upgrade);
+    wc.on('will-redirect', upgrade);
     wc.on('did-start-loading', () => {
       tab.loading = true;
       this.host.changed();
@@ -101,6 +156,21 @@ export class TabManager {
     wc.on('did-stop-loading', () => {
       tab.loading = false;
       this.host.changed();
+    });
+    wc.on('did-fail-load', (_e, code, desc, url, isMain) => {
+      if (!isMain || code === -3 || /^file:/i.test(url)) return; // -3 = abgebrochen
+      const q = new URLSearchParams({ type: 'load', code: String(code), desc, url: tab.url.startsWith('http') ? tab.url : url });
+      wc.loadURL(`${ERROR_URL}?${q}`).catch(() => {});
+    });
+    wc.on('render-process-gone', (_e, details) => {
+      if (details.reason === 'clean-exit' || wc.isDestroyed()) return;
+      const q = new URLSearchParams({ type: 'crash', code: details.reason, desc: '', url: tab.url });
+      wc.loadURL(`${ERROR_URL}?${q}`).catch(() => {});
+    });
+    wc.on('enter-html-full-screen', () => this.host.setFullscreen(true));
+    wc.on('leave-html-full-screen', () => this.host.setFullscreen(false));
+    wc.on('found-in-page', (_e, r) => {
+      if (tab.id === this.activeId && r.finalUpdate) this.host.foundInPage(r.activeMatchOrdinal, r.matches);
     });
     return view;
   }
@@ -111,7 +181,7 @@ export class TabManager {
     const target = url ?? (this.host.settings.homepage || undefined);
     if (target) {
       tab.url = target;
-      tab.title = target === SETTINGS_URL ? 'Einstellungen' : target;
+      tab.title = isInternal(target) ? (target.startsWith(LIBRARY_URL) ? 'Bibliothek' : 'Einstellungen') : target;
     }
     if (activate) this.switchTo(tab.id);
     else this.host.changed();
@@ -124,13 +194,14 @@ export class TabManager {
     const prev = this.active;
     if (prev && prev !== tab) {
       prev.lastActive = Date.now();
+      prev.wc?.stopFindInPage('clearSelection');
       if (prev.view) this.host.win.contentView.removeChildView(prev.view);
     }
     this.activeId = id;
     tab.lastActive = Date.now();
     if (!tab.view) {
       const view = this.createView(tab); // aufwecken: frisch laden
-      void view.webContents.loadURL(tab.url);
+      this.load(view.webContents, tab.url);
     }
     this.host.win.contentView.addChildView(tab.view!);
     this.host.layout();
@@ -141,6 +212,10 @@ export class TabManager {
     const idx = this.tabs.findIndex((t) => t.id === id);
     if (idx < 0) return;
     const tab = this.tabs[idx];
+    if (/^https?:/i.test(tab.url)) {
+      this.closed.push({ url: tab.url, title: tab.title });
+      if (this.closed.length > 20) this.closed.shift();
+    }
     const wasActive = tab.id === this.activeId;
     this.destroyView(tab);
     this.tabs.splice(idx, 1);
@@ -151,6 +226,27 @@ export class TabManager {
     } else {
       this.host.changed();
     }
+  }
+
+  reopenClosed(): void {
+    const c = this.closed.pop();
+    if (c) this.open(c.url);
+  }
+
+  closeOthers(id: number): void {
+    for (const t of [...this.tabs]) if (t.id !== id) this.close(t.id);
+    this.switchTo(id);
+  }
+
+  closeRight(id: number): void {
+    const i = this.tabs.findIndex((t) => t.id === id);
+    if (i < 0) return;
+    for (const t of this.tabs.slice(i + 1)) this.close(t.id);
+  }
+
+  duplicate(id: number): void {
+    const t = this.tabs.find((x) => x.id === id);
+    if (t) this.open(t.url);
   }
 
   private destroyView(tab: Tab): void {
@@ -170,29 +266,42 @@ export class TabManager {
   }
 
   /** Tab-Hibernation: WebContents komplett freigeben, Titel/Favicon/URL bleiben. */
-  discard(tab: Tab): void {
-    if (tab.id === this.activeId || !tab.view) return;
+  discard(tab: Tab | undefined): void {
+    if (!tab || tab.id === this.activeId || !tab.view) return;
     this.destroyView(tab);
     this.host.changed();
+  }
+
+  discardById(id: number): void {
+    this.discard(this.tabs.find((t) => t.id === id));
   }
 
   discardIdle(minutes: number, force = false): void {
     const limit = minutes * 60_000;
     for (const t of this.tabs) {
       if (t.id === this.activeId || !t.view) continue;
-      if (force || (limit > 0 && Date.now() - t.lastActive > limit && !t.wc?.isCurrentlyAudible())) {
-        this.discard(t);
-      }
+      if (force || (limit > 0 && Date.now() - t.lastActive > limit && !t.wc?.isCurrentlyAudible())) this.discard(t);
     }
   }
 
   navigate(input: string): void {
-    const url = toUrl(input, this.host.settings.searchUrl);
+    const url = toUrl(input, this.host.settings.searchUrl, this.host.settings.httpsOnly);
     if (!url) return;
     const tab = this.active ?? this.open();
     tab.url = url;
-    tab.view?.webContents.loadURL(url).catch(() => {});
+    if (tab.view) this.load(tab.view.webContents, url);
     this.host.changed();
+  }
+
+  find(text: string, forward: boolean, next: boolean): void {
+    const wc = this.active?.wc;
+    if (!wc) return;
+    if (!text) wc.stopFindInPage('clearSelection');
+    else wc.findInPage(text, { forward, findNext: next });
+  }
+
+  stopFind(): void {
+    this.active?.wc?.stopFindInPage('clearSelection');
   }
 
   cycle(dir: 1 | -1): void {
@@ -208,11 +317,13 @@ export class TabManager {
 
   /** Seitenleiste reserviert `reserved` px links oder rechts. */
   layoutActive(w: number, h: number, reserved: number, side: 'left' | 'right'): void {
+    const top = this.host.fullscreen ? 0 : this.host.chromeH;
+    const res = this.host.fullscreen ? 0 : reserved;
     this.active?.view?.setBounds({
-      x: side === 'left' ? reserved : 0,
-      y: CHROME_H,
-      width: Math.max(0, w - reserved),
-      height: Math.max(0, h - CHROME_H),
+      x: side === 'left' ? res : 0,
+      y: top,
+      width: Math.max(0, w - res),
+      height: Math.max(0, h - top),
     });
   }
 

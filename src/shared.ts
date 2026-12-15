@@ -18,6 +18,10 @@ export interface UiState {
   sidebar: { open: boolean; active: string; sites: { id: string; name: string }[]; loaded: Record<string, boolean> };
   memoryMB: number;
   showMemory: boolean;
+  bookmarked: boolean;
+  findOpen: boolean;
+  downloads: { active: number; total: number };
+  update: { version: string; url: string } | null;
 }
 
 export type UiCommand =
@@ -33,4 +37,12 @@ export type UiCommand =
   | { type: 'openAi'; which: string }
   | { type: 'sleepSidebar' }
   | { type: 'settings' }
-  | { type: 'openSettings' };
+  | { type: 'openSettings' }
+  | { type: 'openLibrary'; page?: 'bookmarks' | 'history' | 'downloads' }
+  | { type: 'bookmark' }
+  | { type: 'tabMenu'; id: number }
+  | { type: 'find'; text: string; forward: boolean; next: boolean }
+  | { type: 'findOpen' }
+  | { type: 'findClose' }
+  | { type: 'overlay'; height: number }
+  | { type: 'openUpdate' };
