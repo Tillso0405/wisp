@@ -30,6 +30,12 @@ export class Sidebar {
     return this.open ? this.host.settings.sidebarWidth : 0;
   }
 
+  /** WebContents einer geladenen KI-Seite (null, wenn noch nicht erzeugt). */
+  contents(id: string): import('electron').WebContents | null {
+    const v = this.views.get(id);
+    return v && !v.webContents.isDestroyed() ? v.webContents : null;
+  }
+
   loaded(): Record<string, boolean> {
     return Object.fromEntries(this.sites.map((s) => [s.id, this.views.has(s.id)]));
   }

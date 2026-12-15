@@ -86,6 +86,20 @@ export class Bookmarks {
     return true;
   }
 
+  /** Importierte Lesezeichen hinzufügen, doppelte und Nicht-Web-Adressen überspringen. */
+  addMany(items: { title: string; url: string }[]): { added: number; skipped: number } {
+    let added = 0;
+    const have = new Set(this.store.data.map((b) => b.url));
+    for (const it of items) {
+      if (!isWebUrl(it.url) || have.has(it.url)) continue;
+      have.add(it.url);
+      this.store.data.push({ url: it.url, title: it.title || it.url, added: Date.now() - added });
+      added++;
+    }
+    if (added) this.store.save();
+    return { added, skipped: items.length - added };
+  }
+
   remove(url: string): void {
     this.store.data = this.store.data.filter((b) => b.url !== url);
     this.store.save();

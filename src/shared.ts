@@ -47,4 +47,5 @@ export type UiCommand =
   | { type: 'findClose' }
   | { type: 'overlay'; height: number }
   | { type: 'openUpdate' }
-  | { type: 'vpn' };
+  | { type: 'vpn' }
+  | { type: 'askAi'; kind: 'explain' | 'translate' | 'summarize' };

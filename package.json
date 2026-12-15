@@ -97,7 +97,12 @@
           "StartupWMClass": "Wisp"
         }
       },
-      "syncDesktopName": true
+      "syncDesktopName": true,
+      "mimeTypes": [
+        "x-scheme-handler/http",
+        "x-scheme-handler/https",
+        "text/html"
+      ]
     },
     "deb": {
       "maintainer": "Wisp <Tillso0405@users.noreply.github.com>",

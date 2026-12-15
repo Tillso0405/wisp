@@ -1,3 +1,6 @@
+import * as path from 'path';
+import { pathToFileURL } from 'url';
+
 /** Reine URL-Helfer (ohne Electron-Abhängigkeit, daher testbar). */
 
 export function isLocalHost(host: string): boolean {
@@ -41,4 +44,27 @@ export function toUrl(input: string, searchUrl: string, httpsOnly = false): stri
 
 export function isWebUrl(url: string): boolean {
   return /^https?:\/\//i.test(url);
+}
+
+/** Ein Kommandozeilen-Argument -> URL. Nur http(s)-Adressen und existierende .html/.htm-Dateien. */
+export function urlFromArg(arg: string, fileExists: (p: string) => boolean): string | null {
+  if (!arg || arg.startsWith('-')) return null;
+  if (isWebUrl(arg)) {
+    try {
+      return new URL(arg).href;
+    } catch {
+      return null;
+    }
+  }
+  if (/\.x?html?$/i.test(arg) && fileExists(arg)) return pathToFileURL(path.resolve(arg)).href;
+  return null;
+}
+
+export function urlsFromArgv(argv: string[], fileExists: (p: string) => boolean): string[] {
+  const out: string[] = [];
+  for (const a of argv) {
+    const u = urlFromArg(a, fileExists);
+    if (u && !out.includes(u)) out.push(u);
+  }
+  return out.slice(0, 10);
 }

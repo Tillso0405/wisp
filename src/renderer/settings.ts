@@ -17,6 +17,9 @@ declare const wisp: { get(): Promise<WispPayload>; set(p: Partial<WispSettings>)
   proxyAuthSet(u: string, p: string): Promise<{ ok: boolean; error?: string }>;
   vpnInfo(): Promise<{ configured: string; found: string | null; detected: boolean }>;
   checkUpdate(): Promise<{ current: string; latest: string | null; error: string | null }>;
+  defaultStatus(): Promise<{ platform: string; canRegister: boolean; registered: boolean; portable: boolean; appImage: boolean }>;
+  defaultSet(): Promise<{ ok: boolean; message: string }>;
+  defaultRemove(): Promise<boolean>;
   vpnChoose(): Promise<string | null>; vpnClear(): Promise<boolean> };
 
 (async () => {
@@ -121,6 +124,15 @@ declare const wisp: { get(): Promise<WispPayload>; set(p: Partial<WispSettings>)
     $(k).onchange = (e) => save({ [k]: (e.target as HTMLInputElement).checked });
   }
   $('clearPerms').onclick = async () => { await wisp.clearPermissions(); $('clearPerms').textContent = 'Gelöscht ✓'; };
+  void wisp.defaultStatus().then((d) => {
+    ($('defSet') as HTMLButtonElement).disabled = !d.canRegister;
+    ($('defRemove') as HTMLButtonElement).hidden = d.platform !== 'win32' || !d.registered;
+    $('defMsg').textContent = d.canRegister ? (d.registered ? 'Wisp ist in Windows als Browser eingetragen.' : '') : 'Nur in der installierten oder portablen Version möglich.';
+    if (d.portable) $('defMsg').textContent += ' Portable: die Datei darf danach nicht verschoben werden.';
+    if (d.appImage) $('defMsg').textContent = 'Die AppImage kann das nicht. Installiere die .deb.';
+  });
+  $('defSet').onclick = async () => { $('defMsg').textContent = (await wisp.defaultSet()).message; };
+  $('defRemove').onclick = async () => { await wisp.defaultRemove(); $('defMsg').textContent = 'Eintrag entfernt.'; ($('defRemove') as HTMLButtonElement).hidden = true; };
   $('checkNow').onclick = async () => {
     $('updMsg').textContent = 'Suche…';
     const r = await wisp.checkUpdate();

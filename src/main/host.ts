@@ -15,6 +15,8 @@ export interface Host {
   setFullscreen(on: boolean): void; // HTML-Vollbild (z. B. Video)
   toggleBookmark(url: string, title: string): void;
   foundInPage(active: number, total: number): void;
+  askAi(kind: 'explain' | 'translate' | 'summarize', text?: string): void;
+  aiName(): string;
 }
 
 export const BASE_CHROME_H = 78; // Tab-Leiste (34) + Toolbar (44)

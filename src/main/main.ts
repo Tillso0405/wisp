@@ -1,4 +1,4 @@
-import { app, BaseWindow, Menu, WebContents, WebContentsView, dialog, ipcMain, nativeTheme, safeStorage, session, shell } from 'electron';
+import { app, BaseWindow, Menu, Notification, WebContents, WebContentsView, clipboard, dialog, ipcMain, nativeTheme, safeStorage, session, shell } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import { AdBlock } from './adblock';
@@ -10,6 +10,9 @@ import { Decisions, Permissions } from './permissions';
 import { JsonStore } from './store';
 import { UpdateInfo, applyUpdate, checkForUpdate, downloadUpdate } from './updater';
 import { detectProton, findProtonApp, launchApp } from './vpn';
+import { isRegisteredWindows, registerWindows, registrableExe, setDefaultLinux, unregisterWindows } from './defaultbrowser';
+import { findSources, readBookmarkFile } from './importer';
+import { urlsFromArgv } from './url';
 import { DEFAULTS, SEARCH_PRESETS, Settings, loadSettings, sanitize, saveSettings } from './settings';
 import { THEMES, themeCss } from './theme';
 import { AI_PARTITION, Sidebar } from './sidebar';
@@ -106,6 +109,8 @@ const host: Host = {
   visited: (url, title) => history.add(url, title),
   setFullscreen,
   toggleBookmark,
+  askAi: (kind, text) => void askAi(kind, text),
+  aiName: () => (settings.aiSites.find((x) => x.id === settings.lastAi) ?? settings.aiSites[0])?.name ?? 'KI',
   foundInPage: (active, total) => {
     if (!chrome.webContents.isDestroyed()) chrome.webContents.send('find-result', active, total);
   },
@@ -221,6 +226,7 @@ function attachKeys(wc: WebContents): void {
     else if (ctrl && input.shift && k === 'g' && settings.aiSites[1]) sidebar.show(settings.aiSites[1].id);
     else if (ctrl && !input.shift && k === ',') openSettingsTab();
     else if (ctrl && input.shift && k === 's') sidebar.sleep();
+    else if (ctrl && input.shift && k === 'y') void askAi('summarize');
     else if (k === 'f12') tabs.active?.view?.webContents.toggleDevTools();
     else if (ctrl && (k === '+' || k === '=')) zoom(wc, 0.5);
     else if (ctrl && k === '-') zoom(wc, -0.5);
@@ -292,6 +298,50 @@ function applySettings(): void {
   sidebar.syncSites();
   layout();
   scheduleState();
+}
+
+// ---- KI-Aktionen: Text oder Seite an die Seitenleiste schicken (nie automatisch absenden) ----
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const notify = (body: string) => {
+  if (Notification.isSupported()) new Notification({ title: 'Wisp', body }).show();
+};
+
+/** Setzt den Text in das Eingabefeld der KI-Seite. Der Nutzer prüft ihn und drückt selbst Enter. */
+async function sendToAi(text: string): Promise<boolean> {
+  const site = settings.aiSites.find((x) => x.id === settings.lastAi) ?? settings.aiSites[0];
+  if (!site) {
+    notify('Keine KI-Seite eingerichtet (Einstellungen).');
+    return false;
+  }
+  sidebar.show(site.id);
+  const wc = sidebar.contents(site.id);
+  const find = `(() => { const el = document.querySelector('textarea, [contenteditable="true"], [role="textbox"]'); if (!el) return false; el.focus(); return true; })()`;
+  const end = Date.now() + 25_000;
+  while (wc && !wc.isDestroyed() && Date.now() < end) {
+    if (!wc.isLoading() && (await wc.executeJavaScript(find).catch(() => false))) {
+      wc.focus();
+      await wc.insertText(text);
+      return true;
+    }
+    await sleep(500);
+  }
+  clipboard.writeText(text); // Notlösung: Nutzer fügt selbst ein
+  notify(`Eingabefeld nicht gefunden. Der Text liegt in der Zwischenablage: Strg+V in ${site.name}.`);
+  return false;
+}
+
+async function askAi(kind: 'explain' | 'translate' | 'summarize', selection?: string): Promise<void> {
+  if (kind === 'summarize') {
+    const wc = tabs.active?.wc;
+    if (!wc || !/^https?:/i.test(wc.getURL())) return notify('Zusammenfassen geht nur auf normalen Webseiten.');
+    const page = (await wc.executeJavaScript(`({ title: document.title, url: location.href, text: (document.body?.innerText || '').slice(0, 25000), cut: (document.body?.innerText || '').length > 25000 })`).catch(() => null)) as { title: string; url: string; text: string; cut: boolean } | null;
+    if (!page || !page.text.trim()) return notify('Auf dieser Seite gibt es keinen Text.');
+    await sendToAi(`Fasse diese Webseite kurz zusammen.\n\nTitel: ${page.title}\nAdresse: ${page.url}\n\n${page.text}${page.cut ? '\n\n[Text wurde gekürzt]' : ''}`);
+    return;
+  }
+  const sel = String(selection ?? '').trim().slice(0, 8000);
+  if (!sel) return;
+  await sendToAi(kind === 'explain' ? `Erkläre mir bitte kurz:\n\n"${sel}"` : `Übersetze bitte ins Deutsche (ist der Text schon Deutsch, dann ins Englische):\n\n"${sel}"`);
 }
 
 // ---- Proxy ----
@@ -366,6 +416,51 @@ function setupInternalIpc(): void {
     const { info, error } = await checkForUpdate();
     if (info) { update = info; updateError = null; scheduleState(); }
     return { current: app.getVersion(), latest: info?.version ?? null, error };
+  }));
+  ipcMain.handle('import:sources', guard(() => findSources().map((x) => ({ id: x.id, label: x.label }))));
+  ipcMain.handle('import:run', guard((id: string) => {
+    const src = findSources().find((x) => x.id === String(id));
+    if (!src) return { error: 'Quelle nicht gefunden' };
+    try {
+      return bookmarks.addMany(readBookmarkFile(src.file));
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : 'Fehler beim Lesen' };
+    }
+  }));
+  ipcMain.handle('import:file', guard(async () => {
+    const r = await dialog.showOpenDialog(win as never, { title: 'Lesezeichen importieren', properties: ['openFile'], filters: [{ name: 'Lesezeichen (HTML oder Bookmarks-Datei)', extensions: ['html', 'htm', 'json', '*'] }] });
+    if (r.canceled || !r.filePaths[0]) return { canceled: true };
+    try {
+      return bookmarks.addMany(readBookmarkFile(r.filePaths[0]));
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : 'Fehler beim Lesen' };
+    }
+  }));
+  ipcMain.handle('default:status', guard(async () => ({
+    platform: process.platform,
+    canRegister: process.platform === 'win32' ? !!registrableExe(app.isPackaged) : process.platform === 'linux',
+    registered: process.platform === 'win32' ? await isRegisteredWindows() : false,
+    portable: !!process.env.PORTABLE_EXECUTABLE_FILE,
+    appImage: !!process.env.APPIMAGE,
+  })));
+  ipcMain.handle('default:set', guard(async () => {
+    if (process.platform === 'win32') {
+      const exe = registrableExe(app.isPackaged);
+      if (!exe) return { ok: false, message: 'Nur in der installierten oder portablen Version möglich.' };
+      try {
+        await registerWindows(exe);
+      } catch (e) {
+        return { ok: false, message: e instanceof Error ? e.message : 'Fehler' };
+      }
+      void shell.openExternal('ms-settings:defaultapps');
+      return { ok: true, message: 'Wisp ist eingetragen. Wähle jetzt in den Windows-Einstellungen (Standard-Apps) Wisp als Webbrowser. Windows lässt Programme das nicht selbst festlegen.' };
+    }
+    if (process.platform === 'linux') return setDefaultLinux();
+    return { ok: false, message: 'Auf diesem System noch nicht unterstützt.' };
+  }));
+  ipcMain.handle('default:remove', guard(async () => {
+    if (process.platform === 'win32') await unregisterWindows();
+    return true;
   }));
   ipcMain.handle('perms:list', guard(() => permissions.list()));
   ipcMain.handle('perms:clear', guard(() => { permissions.clear(); return true; }));
@@ -487,6 +582,7 @@ function onCommand(cmd: UiCommand): void {
       if (h !== overlayH) { overlayH = h; layout(); }
       break;
     }
+    case 'askAi': void askAi(cmd.kind); break;
     case 'vpn': {
       const file = settings.vpnApp || findProtonApp();
       if (!(file && launchApp(file))) void shell.openExternal('https://protonvpn.com/download');
@@ -603,6 +699,7 @@ app.whenReady().then(() => {
     settings.welcomeShown = true;
     saveSettings(settings);
   }
+  for (const u of urlsFromArgv(process.argv.slice(1), fs.existsSync)) tabs.open(u); // Links aus anderen Programmen
   win.on('resize', layout);
   win.on('close', flushAll);
   win.on('closed', () => app.quit());
@@ -617,8 +714,9 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   if (sessionStore) flushAll();
 });
-app.on('second-instance', () => {
+app.on('second-instance', (_e, argv) => {
   if (win) {
+    for (const u of urlsFromArgv(argv.slice(1), fs.existsSync)) tabs.open(u);
     if (win.isMinimized()) win.restore();
     win.focus();
   }

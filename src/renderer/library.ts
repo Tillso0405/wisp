@@ -9,6 +9,9 @@ type LibApi = {
   openDownload(id: number): Promise<void>;
   showDownload(id: number): Promise<void>;
   clearDownloads(): Promise<void>;
+  importSources(): Promise<{ id: string; label: string }[]>;
+  importRun(id: string): Promise<{ added?: number; skipped?: number; error?: string }>;
+  importFile(): Promise<{ added?: number; skipped?: number; error?: string; canceled?: boolean }>;
 };
 (() => {
   const wisp = (globalThis as unknown as { wisp: LibApi }).wisp;
@@ -55,6 +58,7 @@ type LibApi = {
     const list = $('list');
     let rows: HTMLElement[] = [];
     q.hidden = page === 'downloads';
+    $('import').hidden = page !== 'bookmarks';
     clear.hidden = page === 'bookmarks';
     if (page === 'bookmarks') {
       rows = (await wisp.bookmarks(q.value)).map((b) => linkRow(b.title, b.url, b.added, async () => { await wisp.removeBookmark(b.url); render(); }));
@@ -99,6 +103,15 @@ type LibApi = {
     if (page === 'downloads') timer = window.setTimeout(render, 1000); // Fortschritt aktualisieren
   }
 
+  const report = (r: { added?: number; skipped?: number; error?: string; canceled?: boolean }) => {
+    if (r.canceled) return;
+    $('importMsg').textContent = r.error ? `Fehler: ${r.error}` : `${r.added} neu, ${r.skipped} übersprungen (schon da oder ungültig).`;
+    render();
+  };
+  void wisp.importSources().then((src) => {
+    $('sources').replaceChildren(...src.map((x) => btn(x.label, async () => report(await wisp.importRun(x.id)))));
+  });
+  $('importFile').onclick = async () => report(await wisp.importFile());
   for (const b of document.querySelectorAll<HTMLButtonElement>('#nav button')) {
     b.onclick = () => { page = b.dataset.p as Page; location.hash = page; };
   }

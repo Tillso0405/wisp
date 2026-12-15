@@ -10,6 +10,9 @@ const electron = require('electron');
 const root = path.join(__dirname, '..');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wisp-smoke-profile-'));
 const dls = fs.mkdtempSync(path.join(os.tmpdir(), 'wisp-smoke-dl-'));
+const importRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wisp-smoke-import-'));
+fs.mkdirSync(path.join(importRoot, 'Default'));
+fs.writeFileSync(path.join(importRoot, 'Default', 'Bookmarks'), JSON.stringify({ roots: { bookmark_bar: { children: [{ type: 'url', name: 'Imp A', url: 'https://imp-a.example/' }, { type: 'url', name: 'Imp B', url: 'https://imp-b.example/' }, { type: 'url', name: 'Evil', url: 'javascript:1' }] } } }));
 const PORT = 9300 + Math.floor(Math.random() * 500);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
@@ -18,6 +21,7 @@ const check = (name, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  
 
 const server = http.createServer((req, res) => {
   if (req.url === '/dl') { res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="smoke.txt"' }); return res.end('x'.repeat(2048)); }
+  if (req.url === '/ai') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<title>Fake AI</title><textarea id=t></textarea>'); }
   res.writeHead(200, { 'Content-Type': 'text/html' });
   res.end(`<title>Smoke Page ${req.url}</title><body><p>wisp banana wisp banana</p><a id=d href="/dl">dl</a></body>`);
 });
@@ -34,7 +38,7 @@ let child;
 const launch = () => {
   const args = [root, `--remote-debugging-port=${PORT}`];
   if (process.env.WISP_NO_SANDBOX) args.push('--no-sandbox'); // CI unter Linux: kein SUID-Sandbox-Helper
-  child = spawn(electron, args, { env: { ...process.env, WISP_PROFILE: profile, WISP_DOWNLOADS: dls }, stdio: ['ignore', 'ignore', process.env.CI ? 'inherit' : 'ignore'] });
+  child = spawn(electron, args, { env: { ...process.env, WISP_PROFILE: profile, WISP_DOWNLOADS: dls, WISP_IMPORT_ROOT: importRoot }, stdio: ['ignore', 'ignore', process.env.CI ? 'inherit' : 'ignore'] });
 };
 const targets = async () => (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json());
 async function waitTarget(match, ms = 15000) {
@@ -112,6 +116,14 @@ const killApp = () => {
   const hist = await lib(`wisp.history('').then(h=>h.length)`);
   check('Bibliothek zeigt Verlauf', hist >= 1, String(hist));
 
+  // Lesezeichen-Import aus Test-Profil (Chrome-Format)
+  const srcs = JSON.parse(await lib(`wisp.importSources().then(s=>JSON.stringify(s))`));
+  check('Import findet Test-Browser-Profil', srcs.length === 1 && srcs[0].id === 'Test|Default', JSON.stringify(srcs));
+  const imp1 = JSON.parse(await lib(`wisp.importRun('Test|Default').then(r=>JSON.stringify(r))`));
+  check('Import fügt 2 Lesezeichen hinzu (javascript: wird verworfen)', imp1.added === 2, JSON.stringify(imp1));
+  const imp2 = JSON.parse(await lib(`wisp.importRun('Test|Default').then(r=>JSON.stringify(r))`));
+  check('Zweiter Import erzeugt keine Duplikate', imp2.added === 0, JSON.stringify(imp2));
+
   // wisp://-Adressen
   await nav('wisp://history');
   await waitFor(async () => (await tabTitles()).some((t) => /Bibliothek/.test(t)));
@@ -128,9 +140,31 @@ const killApp = () => {
   const page = await conn((t) => t.url.startsWith(base) && t.type === 'page').catch(() => null);
   if (page) check('Normale Webseite hat keine interne API', (await page(`typeof wisp`)) === 'undefined');
 
-  // Proxy (ohne und mit Anmeldung)
+  // Einstellungsseite für die folgenden Tests
   await ui(`api.send({type:'openSettings'})`);
   const st = await conn((t) => t.url.includes('settings.html'));
+  await waitFor(async () => (await st('typeof wisp')) === 'object'); // Preload bereit
+  const ds = JSON.parse(await st(`wisp.defaultStatus().then(d=>JSON.stringify(d))`));
+  check('Standardbrowser-Status lesbar', typeof ds.platform === 'string' && typeof ds.canRegister === 'boolean', JSON.stringify(ds));
+
+  // KI-Aktion: Seitentext landet im Eingabefeld der (Test-)KI-Seite, wird nie automatisch gesendet
+  await st(`wisp.set({aiSites:[{id:'t',name:'TestKI',url:'${base}/ai'}],lastAi:'t'}).then(d=>d.settings.lastAi)`);
+  await ui(`api.send({type:'newTab'})`); await sleep(400);
+  await nav(base + '/');
+  await waitFor(async () => (await tabTitles()).some((t) => t.startsWith('Smoke Page')));
+  await ui(`api.send({type:'askAi',kind:'summarize'})`);
+  const aiPage = await conn((t) => t.url.endsWith('/ai'));
+  const aiVal = await waitFor(async () => { const v = await aiPage(`document.getElementById('t').value`); return v && v.includes('wisp banana') ? v : null; }, 20000);
+  check('KI-Aktion setzt Seitentext ins Eingabefeld', !!aiVal && aiVal.includes('Fasse diese Webseite') && aiVal.includes('Smoke Page'), String(aiVal));
+  await ui(`api.send({type:'toggleSidebar'})`);
+
+  // Link von außen: zweiter Start mit URL öffnet einen Tab in der laufenden Instanz
+  const second = spawn(electron, [root, base + '/viaarg', ...(process.env.WISP_NO_SANDBOX ? ['--no-sandbox'] : [])], { env: { ...process.env, WISP_PROFILE: profile }, stdio: 'ignore' });
+  await waitFor(async () => (await tabTitles()).some((t) => t.includes('/viaarg')));
+  check('Link von außen öffnet Tab in laufender Instanz', (await tabTitles()).some((t) => t.includes('/viaarg')), JSON.stringify(await tabTitles()));
+  try { second.kill(); } catch {}
+
+  // Proxy (ohne und mit Anmeldung)
   const pport = proxy.address().port;
   const setProxy = (on) => st(`wisp.set({proxyUrl:'http://127.0.0.1:${pport}',proxyEnabled:${on},proxyScope:'browsing'}).then(d=>d.settings.proxyEnabled)`);
   check('Proxy lässt sich einschalten', (await setProxy(true)) === true);
@@ -173,6 +207,6 @@ const killApp = () => {
   killApp(); server.close(); proxy.close();
   console.log(failed ? `\n${failed} FEHLER` : '\nAlles bestanden');
   await sleep(1500);
-  for (const d of [profile, dls]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* temp, harmless */ } }
+  for (const d of [profile, dls, importRoot]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* temp, harmless */ } }
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error('Smoke-Test abgebrochen:', e); killApp(); process.exit(2); });
