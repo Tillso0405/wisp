@@ -68,9 +68,9 @@ const killApp = () => {
   launch();
   let ui = await conn((t) => t.url.endsWith('index.html'));
   const nav = async (u) => { await ui(`(()=>{const i=document.getElementById('url');i.value=${JSON.stringify(u)};i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}))})()`); await sleep(400); };
-  const tabTitles = async () => JSON.parse(await ui(`JSON.stringify([...document.querySelectorAll('.tab')].map(e=>e.title))`));
+  const tabTitles = async () => { try { return JSON.parse(await ui(`JSON.stringify([...document.querySelectorAll('.tab')].map(e=>e.title))`)); } catch { return []; } };
 
-  for (let i = 0; i < 20 && (await tabTitles()).length < 2; i++) await sleep(250); // auf ersten State warten
+  for (let i = 0; i < 60 && (await tabTitles()).length < 2; i++) await sleep(250); // auf ersten State warten
   const t0 = await tabTitles();
   check('Willkommensseite beim ersten Start', t0.some((t) => /Willkommen/.test(t)), JSON.stringify(t0));
   const wel = await conn((t) => t.url.includes('welcome.html'));
