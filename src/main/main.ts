@@ -1,4 +1,4 @@
-import { app, BaseWindow, Menu, Notification, WebContents, WebContentsView, clipboard, dialog, ipcMain, nativeTheme, safeStorage, session, shell } from 'electron';
+import { app, BaseWindow, Menu, Notification, WebContents, WebContentsView, clipboard, dialog, ipcMain, nativeTheme, safeStorage, screen, session, shell } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import { AdBlock } from './adblock';
@@ -662,8 +662,30 @@ app.whenReady().then(() => {
   setupProxyLogin();
   void applyProxy();
 
-  win = new BaseWindow({ width: 1440, height: 900, minWidth: 720, minHeight: 480, backgroundColor: '#14161a', title: 'Wisp' });
+  const winStore = new JsonStore<{ x?: number; y?: number; width: number; height: number; maximized?: boolean }>(path.join(dir, 'window.json'), { width: 1440, height: 900 });
+  const ws = winStore.data;
+  const visible = ws.x !== undefined && ws.y !== undefined && screen.getAllDisplays().some((d) => {
+    const b = d.workArea;
+    return ws.x! + 100 > b.x && ws.x! < b.x + b.width - 100 && ws.y! >= b.y - 10 && ws.y! < b.y + b.height - 100;
+  });
+  win = new BaseWindow({
+    width: Math.max(720, ws.width || 1440), height: Math.max(480, ws.height || 900), ...(visible ? { x: ws.x, y: ws.y } : {}),
+    minWidth: 720, minHeight: 480, backgroundColor: '#14161a', title: 'Wisp',
+  });
   win.setMenu(null);
+  if (ws.maximized) win.maximize();
+  const saveWin = () => {
+    if (!win || win.isDestroyed() || win.isMinimized() || win.isFullScreen()) return;
+    const maximized = win.isMaximized();
+    const b = maximized ? winStore.data : win.getBounds(); // maximiert: letzte normale Größe behalten
+    winStore.data = { x: b.x, y: b.y, width: b.width, height: b.height, maximized };
+    winStore.save();
+  };
+  stores.push(winStore as JsonStore<unknown>);
+  win.on('resize', saveWin);
+  win.on('move', saveWin);
+  win.on('maximize', saveWin);
+  win.on('unmaximize', saveWin);
 
   adblock = new AdBlock(settings.adblock);
   adblock.onChange = scheduleState;
