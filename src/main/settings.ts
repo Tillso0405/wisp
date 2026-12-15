@@ -1,4 +1,3 @@
-import { app } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -67,7 +66,8 @@ export const DEFAULTS: Settings = {
   checkUpdates: true,
 };
 
-const file = () => path.join(app.getPath('userData'), 'settings.json');
+// Electron erst bei Bedarf laden, damit die reine Logik ohne Electron testbar bleibt
+const file = () => path.join(require('electron').app.getPath('userData') as string, 'settings.json');
 const isHttp = (u: string) => /^https?:\/\/[^\s]+$/i.test(u);
 
 /** Prüft und begrenzt beliebige Eingaben (aus Datei oder Einstellungsseite). */
