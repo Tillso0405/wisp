@@ -9,7 +9,7 @@
     "dev": "npm run build && electron .",
     "icon": "node scripts/make-icon.js",
     "dist": "npm run build && electron-builder --win portable msi --x64",
-    "test": "npm run build && node --test dist/test/",
+    "test": "npm run build && node --test \"dist/test/*.test.js\"",
     "smoke": "node scripts/smoke.js"
   },
   "license": "MIT",
