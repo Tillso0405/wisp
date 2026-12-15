@@ -22,7 +22,7 @@ Download from the [Releases page](https://github.com/Tillso0405/wisp/releases):
 | `Wisp-x.y.z-setup.msi` | Installer. Adds Start Menu and desktop shortcuts, installs for your user (no admin needed). |
 | `Wisp-x.y.z-portable.exe` | Single file, no install. Double-click to run. |
 
-**Linux (x64):** `Wisp-x.y.z-x64.AppImage` (make it executable and run it) or `Wisp-x.y.z-x64.deb` (`sudo apt install ./Wisp-x.y.z-x64.deb`).
+**Linux (x64):** the `.AppImage` (make it executable and run it) or the `.deb` (`sudo apt install ./<file>.deb`).
 On Ubuntu 24.04 and newer the AppImage may refuse to start because of a kernel sandbox restriction; use the `.deb`, or run the AppImage with `--no-sandbox` (this weakens browser security).
 
 > The Windows files are not code-signed yet, so Windows SmartScreen shows an "unknown publisher" warning. Click **More info**, then **Run anyway**.
