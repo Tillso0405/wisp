@@ -22,7 +22,10 @@ Download from the [Releases page](https://github.com/Tillso0405/wisp/releases):
 | `Wisp-x.y.z-setup.msi` | Installer. Adds Start Menu and desktop shortcuts, installs for your user (no admin needed). |
 | `Wisp-x.y.z-portable.exe` | Single file, no install. Double-click to run. |
 
-> The files are not code-signed yet, so Windows SmartScreen shows an "unknown publisher" warning. Click **More info**, then **Run anyway**.
+**Linux (x64):** `Wisp-x.y.z-x64.AppImage` (make it executable and run it) or `Wisp-x.y.z-x64.deb` (`sudo apt install ./Wisp-x.y.z-x64.deb`).
+On Ubuntu 24.04 and newer the AppImage may refuse to start because of a kernel sandbox restriction; use the `.deb`, or run the AppImage with `--no-sandbox` (this weakens browser security).
+
+> The Windows files are not code-signed yet, so Windows SmartScreen shows an "unknown publisher" warning. Click **More info**, then **Run anyway**.
 
 ## Customize
 
@@ -68,7 +71,8 @@ npm install
 npm start        # build and run
 npm test         # unit tests
 npm run smoke    # end-to-end test (starts the app on a temporary profile)
-npm run dist     # portable .exe and .msi in release/
+npm run dist     # portable .exe and .msi in release/ (Windows)
+npm run dist:linux  # AppImage and .deb in release/ (run on Linux)
 ```
 
 Code layout: `src/main` (window, tabs, sidebar, adblock, settings, history, downloads, permissions), `src/preload` (secure bridges, `contextIsolation` on), `src/renderer` (browser UI, settings, library and error pages), `src/test` (unit tests).
@@ -83,7 +87,8 @@ Set `WISP_PROFILE=<folder>` to run with a separate data folder.
 - **HTTPS-only mode** (optional) upgrades `http://` to `https://` except for local addresses.
 - **Not a hardened browser.** Wisp is built on Electron, so security fixes arrive when it is rebuilt with a newer Electron. Fine for everyday browsing and AI chats; don't rely on it for sensitive things like banking.
 - Google sign-in in the sidebar can still be refused sometimes, because Electron isn't identical to desktop Chrome.
-- Windows only for now (the code is cross-platform, builds for other systems are untested).
+- Windows and Linux are built and tested in CI. macOS is not built.
+- On Linux, Wisp is not registered as a default browser yet.
 
 ## Code signing
 
