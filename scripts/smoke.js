@@ -40,7 +40,12 @@ async function conn(match) {
   ws.onmessage = (m) => { const d = JSON.parse(m.data); pend.get(d.id)?.(d); };
   return (expr) => new Promise((r) => { const i = ++id; pend.set(i, (d) => r(d.result?.result?.value)); ws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true, awaitPromise: true } })); });
 }
-const killApp = () => { try { execSync(`taskkill /PID ${child.pid} /T /F`, { stdio: 'ignore' }); } catch {} };
+const killApp = () => {
+  try {
+    if (process.platform === 'win32') execSync(`taskkill /PID ${child.pid} /T /F`, { stdio: 'ignore' });
+    else child.kill('SIGKILL');
+  } catch {}
+};
 
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));

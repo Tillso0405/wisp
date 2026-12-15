@@ -17,6 +17,7 @@ import type { UiCommand, UiState } from '../shared';
 
 // ---- RAM-sparende Chromium-Flags (müssen vor app.ready gesetzt werden) ----
 const sw = app.commandLine.appendSwitch.bind(app.commandLine);
+if (process.env.WISP_NO_SANDBOX) sw('no-sandbox'); // nur für CI/Tests ohne SUID-Sandbox
 sw('js-flags', '--max-old-space-size=512');
 sw('disable-background-networking');
 sw('disable-sync');
@@ -33,7 +34,8 @@ sw('disable-features', 'Translate,MediaRouter,OptimizationHints,InterestFeedCont
 sw('enable-features', 'CanvasOopRasterization');
 
 // Aktueller Standard-Chrome-User-Agent (ohne "Electron"-Token) für alle Sessions, v. a. Google-Login & Cloudflare
-const CHROME_UA = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
+const OS_UA = process.platform === 'win32' ? 'Windows NT 10.0; Win64; x64' : process.platform === 'darwin' ? 'Macintosh; Intel Mac OS X 10_15_7' : 'X11; Linux x86_64';
+const CHROME_UA = `Mozilla/5.0 (${OS_UA}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
 app.userAgentFallback = CHROME_UA;
 
 nativeTheme.themeSource = 'dark';
