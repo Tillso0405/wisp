@@ -368,11 +368,11 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Ja") { _, _ ->
                 val r = DownloadManager.Request(Uri.parse(url))
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                    .setDestinationInExternalPublicDirectory(Environment.DIRECTORY_DOWNLOADS, name)
+                    .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, name)
                 ua?.let { r.addRequestHeader("User-Agent", it) }
                 CookieManager.getInstance().getCookie(url)?.let { r.addRequestHeader("Cookie", it) }
                 (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(r)
-                Toast.makeText(this, "Download gestartet", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Download gestartet (Ordner: Android/data/app.wisp.browser/files/Download)", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Nein", null)
             .show()
