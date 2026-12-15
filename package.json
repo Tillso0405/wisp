@@ -1,0 +1,69 @@
+{
+  "name": "wisp",
+  "version": "0.1.0",
+  "description": "Wisp - schlanker, anpassbarer Browser mit KI-Seitenleiste und Adblocker",
+  "main": "dist/main/main.js",
+  "scripts": {
+    "build": "tsc && node scripts/copy-assets.js",
+    "start": "npm run build && electron .",
+    "dev": "npm run build && electron .",
+    "icon": "node scripts/make-icon.js",
+    "dist": "npm run build && electron-builder --win portable msi --x64"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@ghostery/adblocker-electron": "^2.20.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "electron-builder": "^26.18.0",
+    "typescript": "^7.0.2",
+    "electron": "^45.7.0"
+  },
+  "author": {
+    "name": "Wisp"
+  },
+  "build": {
+    "appId": "com.wisp.browser",
+    "productName": "Wisp",
+    "copyright": "Wisp",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "msi",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Wisp-${version}-portable.exe"
+    },
+    "msi": {
+      "oneClick": false,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "artifactName": "Wisp-${version}-setup.msi"
+    }
+  }
+}

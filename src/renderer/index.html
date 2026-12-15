@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https: http: data:">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="tabs"><div id="tablist"></div><button id="newtab" title="Neuer Tab (Strg+T)">+</button></div>
+<div id="toolbar">
+  <button id="back" title="Zurück (Alt+←)">‹</button>
+  <button id="fwd" title="Vor (Alt+→)">›</button>
+  <button id="reload" title="Neu laden (Strg+R)">↻</button>
+  <input id="url" type="text" spellcheck="false" placeholder="Suchen oder URL eingeben">
+  <button id="adblock" title="Adblocker an/aus (Strg+Shift+A)"><span class="ico">🛡</span><span id="blocked">0</span></button>
+  <span id="mem" title="RAM-Verbrauch der App"></span>
+  <span id="ais"></span>
+  <button id="sleep" title="KI-Seitenleiste aus dem RAM entladen (Strg+Shift+S)">💤</button>
+  <button id="sidebar" title="Seitenleiste (Strg+B)">▐</button>
+  <button id="settings" title="Einstellungen">⚙</button>
+</div>
+<script src="renderer.js"></script>
+</body>
+</html>

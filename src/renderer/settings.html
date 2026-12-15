@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Einstellungen</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:">
+<link rel="stylesheet" href="settings.css">
+</head><body>
+<main>
+  <h1>Wisp <small>Einstellungen</small></h1>
+  <p class="hint">Änderungen werden sofort gespeichert und angewendet.</p>
+
+  <section><h2>Design</h2>
+    <div id="themes" class="themes"></div>
+    <label>Akzentfarbe <input type="color" id="accent"> <button id="accentReset" class="ghost">Standard</button></label>
+    <label class="col">Eigenes CSS für die Browser-Oberfläche
+      <textarea id="customCss" rows="6" spellcheck="false" placeholder=":root { --accent: #ff0066; }&#10;#toolbar { height: 48px; }"></textarea>
+    </label>
+    <p class="hint">Variablen: --bg --bar --tab --tab-active --fg --dim --accent --hover --on-accent</p>
+  </section>
+
+  <section><h2>Suche &amp; Start</h2>
+    <label>Suchmaschine <select id="searchPreset"></select></label>
+    <label class="col">Such-URL (<code>%s</code> = Suchbegriff) <input type="text" id="searchUrl" spellcheck="false"></label>
+    <label class="col">Startseite für neue Tabs (leer = leere Seite) <input type="text" id="homepage" spellcheck="false" placeholder="https://…"></label>
+  </section>
+
+  <section><h2>KI-Seitenleiste</h2>
+    <div id="sites"></div>
+    <button id="addSite" class="ghost">+ Seite hinzufügen</button>
+    <label>Position <select id="sidebarSide"><option value="right">Rechts</option><option value="left">Links</option></select></label>
+    <label>Breite <input type="range" id="sidebarWidth" min="280" max="900" step="10"> <span id="widthVal"></span> px</label>
+  </section>
+
+  <section><h2>Speicher &amp; Datenschutz</h2>
+    <label>Inaktive Tabs schlafen legen nach <input type="number" id="hibernateMinutes" min="0" max="1440"> Min. (0 = nie)</label>
+    <label><input type="checkbox" id="adblock"> Adblocker aktiv</label>
+    <label><input type="checkbox" id="showMemory"> RAM-Verbrauch anzeigen</label>
+  </section>
+
+  <section><button id="reset" class="danger">Alles zurücksetzen</button> <span class="hint" id="path"></span></section>
+</main>
+<script src="settings.js"></script>
+</body></html>
