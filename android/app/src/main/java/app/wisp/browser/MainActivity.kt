@@ -142,7 +142,8 @@ class MainActivity : AppCompatActivity() {
             imeOptions = EditorInfo.IME_ACTION_GO
             inputType = android.text.InputType.TYPE_TEXT_VARIATION_URI
             setBackgroundColor(Color.parseColor("#262A31"))
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            minHeight = dp(44)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
             setOnEditorActionListener { v, id, ev ->
                 if (id == EditorInfo.IME_ACTION_GO || (ev?.keyCode == KeyEvent.KEYCODE_ENTER && ev.action == KeyEvent.ACTION_DOWN)) {
                     go(v.text.toString()); true
@@ -153,7 +154,7 @@ class MainActivity : AppCompatActivity() {
         top.addView(urlBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         fun small(label: String, click: (View) -> Unit) = Button(this).apply {
             text = label; isAllCaps = false; setTextColor(fg); setBackgroundColor(Color.TRANSPARENT)
-            minWidth = dp(44); minimumWidth = dp(44); setPadding(dp(4), 0, dp(4), 0)
+            minWidth = dp(48); minimumWidth = dp(48); minHeight = dp(48); minimumHeight = dp(48); textSize = 15f; setPadding(dp(6), 0, dp(6), 0)
             setOnClickListener(click)
         }
         top.addView(small("KI") { toggleAi() })
@@ -184,6 +185,12 @@ class MainActivity : AppCompatActivity() {
 
         root.addView(stack, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        // Ab Android 15 (targetSdk 35) zeichnet die App unter Statusleiste und Navigationsleiste: Platz freihalten
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val b = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.ime())
+            v.setPadding(b.left, b.top, b.right, b.bottom)
+            androidx.core.view.WindowInsetsCompat.CONSUMED
+        }
     }
 
     // ---------- Tabs ----------
@@ -199,6 +206,8 @@ class MainActivity : AppCompatActivity() {
         s.allowFileAccess = false
         s.allowContentAccess = false
         s.mediaPlaybackRequiresUserGesture = true
+        s.useWideViewPort = true
+        s.loadWithOverviewMode = true
         s.builtInZoomControls = true
         s.displayZoomControls = false
         s.userAgentString = s.userAgentString.replace("; wv", "").replace(Regex("Version/\\d+\\.\\d+ "), "")
