@@ -1,6 +1,7 @@
 type WispSettings = {
   hibernateMinutes: number; searchUrl: string; homepage: string; showMemory: boolean; adblock: boolean;
   restoreSession: boolean; httpsOnly: boolean; checkUpdates: boolean;
+  proxyEnabled: boolean; proxyUrl: string; proxyScope: 'all' | 'browsing' | 'ai'; showVpn: boolean; vpnApp: string;
   sidebarWidth: number; sidebarSide: 'left' | 'right'; lastAi: string;
   aiSites: { id: string; name: string; url: string }[]; theme: string; accent: string; customCss: string;
 };
@@ -11,7 +12,12 @@ type WispPayload = {
   userData: string;
   version: string;
 };
-declare const wisp: { get(): Promise<WispPayload>; set(p: Partial<WispSettings>): Promise<WispPayload>; reset(): Promise<WispPayload>; clearPermissions(): Promise<boolean> };
+declare const wisp: { get(): Promise<WispPayload>; set(p: Partial<WispSettings>): Promise<WispPayload>; reset(): Promise<WispPayload>; clearPermissions(): Promise<boolean>;
+  proxyAuthState(): Promise<{ user: string; hasPass: boolean; canEncrypt: boolean }>;
+  proxyAuthSet(u: string, p: string): Promise<{ ok: boolean; error?: string }>;
+  vpnInfo(): Promise<{ configured: string; found: string | null; detected: boolean }>;
+  checkUpdate(): Promise<{ current: string; latest: string | null; error: string | null }>;
+  vpnChoose(): Promise<string | null>; vpnClear(): Promise<boolean> };
 
 (async () => {
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -61,6 +67,15 @@ declare const wisp: { get(): Promise<WispPayload>; set(p: Partial<WispSettings>)
     $<HTMLInputElement>('httpsOnly').checked = s.httpsOnly;
     $<HTMLInputElement>('restoreSession').checked = s.restoreSession;
     $<HTMLInputElement>('checkUpdates').checked = s.checkUpdates;
+    $<HTMLInputElement>('showVpn').checked = s.showVpn;
+    $<HTMLInputElement>('proxyEnabled').checked = s.proxyEnabled;
+    $<HTMLInputElement>('proxyUrl').value = s.proxyUrl;
+    $<HTMLSelectElement>('proxyScope').value = s.proxyScope;
+    void wisp.vpnInfo().then((v) => { $('vpnPath').textContent = v.configured || v.found || 'nicht gefunden'; });
+    void wisp.proxyAuthState().then((a) => {
+      $<HTMLInputElement>('proxyUser').value = a.user;
+      $<HTMLInputElement>('proxyPass').placeholder = a.hasPass ? '(gespeichert)' : '';
+    });
     $('path').textContent = `Wisp ${data.version} · Daten: ${data.userData}`;
     renderSites();
   }
@@ -106,6 +121,29 @@ declare const wisp: { get(): Promise<WispPayload>; set(p: Partial<WispSettings>)
     $(k).onchange = (e) => save({ [k]: (e.target as HTMLInputElement).checked });
   }
   $('clearPerms').onclick = async () => { await wisp.clearPermissions(); $('clearPerms').textContent = 'Gelöscht ✓'; };
+  $('checkNow').onclick = async () => {
+    $('updMsg').textContent = 'Suche…';
+    const r = await wisp.checkUpdate();
+    $('updMsg').textContent = r.error ? `Nicht möglich: ${r.error}` : r.latest ? `Neue Version ${r.latest} verfügbar (Knopf in der Leiste).` : `Wisp ${r.current} ist aktuell.`;
+  };
+  $('showVpn').onchange = (e) => save({ showVpn: (e.target as HTMLInputElement).checked });
+  $('proxyEnabled').onchange = (e) => save({ proxyEnabled: (e.target as HTMLInputElement).checked }, true);
+  // Erst beim Verlassen des Feldes speichern, damit halb getippte Adressen nicht sofort aktiv werden
+  $('proxyUrl').onchange = async (e) => {
+    const v = (e.target as HTMLInputElement).value.trim();
+    data = await wisp.set({ proxyUrl: v });
+    $('proxyMsg').textContent = !v || data.settings.proxyUrl ? '' : 'Ungültige Adresse. Erlaubt: http://, https://, socks4://, socks5:// mit Host und Port, ohne Benutzername.';
+    render();
+  };
+  $('proxyScope').onchange = (e) => save({ proxyScope: (e.target as HTMLSelectElement).value as 'all' | 'browsing' | 'ai' });
+  $('proxyAuthSave').onclick = async () => {
+    const r = await wisp.proxyAuthSet($<HTMLInputElement>('proxyUser').value, $<HTMLInputElement>('proxyPass').value);
+    $('proxyMsg').textContent = r.ok ? 'Zugangsdaten gespeichert.' : (r.error ?? 'Fehler');
+    $<HTMLInputElement>('proxyPass').value = '';
+    render();
+  };
+  $('vpnChoose').onclick = async () => { await wisp.vpnChoose(); render(); };
+  $('vpnClear').onclick = async () => { await wisp.vpnClear(); render(); };
   $('reset').onclick = async () => { data = await wisp.reset(); render(); };
 
   render();

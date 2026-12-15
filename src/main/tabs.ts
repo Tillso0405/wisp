@@ -11,9 +11,10 @@ const rend = (f: string) => pathToFileURL(path.join(__dirname, '..', 'renderer',
 export const NEWTAB_URL = rend('newtab.html');
 export const SETTINGS_URL = rend('settings.html');
 export const LIBRARY_URL = rend('library.html');
+export const WELCOME_URL = rend('welcome.html');
 export const ERROR_URL = rend('error.html');
 /** Interne Seiten, die die Preload-API (Einstellungen, Verlauf, …) bekommen. */
-export const INTERNAL_URLS = [SETTINGS_URL, LIBRARY_URL];
+export const INTERNAL_URLS = [SETTINGS_URL, LIBRARY_URL, WELCOME_URL];
 
 export const stripHash = (u: string) => u.split('#')[0].split('?')[0];
 export const isInternal = (u: string) => INTERNAL_URLS.includes(stripHash(u));
@@ -181,7 +182,7 @@ export class TabManager {
     const target = url ?? (this.host.settings.homepage || undefined);
     if (target) {
       tab.url = target;
-      tab.title = isInternal(target) ? (target.startsWith(LIBRARY_URL) ? 'Bibliothek' : 'Einstellungen') : target;
+      tab.title = isInternal(target) ? (target.startsWith(LIBRARY_URL) ? 'Bibliothek' : target.startsWith(WELCOME_URL) ? 'Willkommen' : 'Einstellungen') : target;
     }
     if (activate) this.switchTo(tab.id);
     else this.host.changed();

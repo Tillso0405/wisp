@@ -1,4 +1,4 @@
-import { app, BaseWindow, Menu, WebContents, WebContentsView, ipcMain, nativeTheme, session, shell } from 'electron';
+import { app, BaseWindow, Menu, WebContents, WebContentsView, dialog, ipcMain, nativeTheme, safeStorage, session, shell } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import { AdBlock } from './adblock';
@@ -8,11 +8,12 @@ import { Downloads } from './downloads';
 import { attachContextMenu } from './menus';
 import { Decisions, Permissions } from './permissions';
 import { JsonStore } from './store';
-import { UpdateInfo, checkForUpdate } from './updater';
+import { UpdateInfo, applyUpdate, checkForUpdate, downloadUpdate } from './updater';
+import { detectProton, findProtonApp, launchApp } from './vpn';
 import { DEFAULTS, SEARCH_PRESETS, Settings, loadSettings, sanitize, saveSettings } from './settings';
 import { THEMES, themeCss } from './theme';
 import { AI_PARTITION, Sidebar } from './sidebar';
-import { TabManager, NEWTAB_URL, SETTINGS_URL, LIBRARY_URL, isInternal } from './tabs';
+import { TabManager, NEWTAB_URL, SETTINGS_URL, LIBRARY_URL, WELCOME_URL, isInternal } from './tabs';
 import type { UiCommand, UiState } from '../shared';
 
 // ---- RAM-sparende Chromium-Flags (müssen vor app.ready gesetzt werden) ----
@@ -72,12 +73,18 @@ let downloads: Downloads;
 let permissions: Permissions;
 let sessionStore: JsonStore<{ tabs: { url: string; title: string }[]; active: number }>;
 let stores: JsonStore<unknown>[] = [];
+const stores_extra: JsonStore<unknown>[] = [];
 let update: UpdateInfo | null = null;
+let updateProgress: number | null = null;
+let updateError: string | null = null;
 let memoryMB = 0;
 let stateTimer: NodeJS.Timeout | null = null;
 let chromeReady = false;
 let findOpen = false;
 let fullscreen = false;
+let vpnDetected = false;
+let proxyAuth: JsonStore<{ user: string; pass: string }>; // pass: mit safeStorage verschlüsselt (base64)
+const proxyTries = new Map<string, number>();
 let overlayH = 0; // temporäre Zusatzhöhe der Oberfläche (Adressvorschläge)
 
 const host: Host = {
@@ -129,16 +136,18 @@ function toggleBookmark(url: string, title: string): void {
 function friendlyUrl(u: string): string {
   const base = u.split('#')[0];
   if (base === SETTINGS_URL) return 'wisp://settings';
+  if (base === WELCOME_URL) return 'wisp://welcome';
   if (base === LIBRARY_URL) return 'wisp://' + (u.split('#')[1] || 'library');
   return u;
 }
 
 /** wisp://settings, wisp://library, wisp://history, wisp://bookmarks, wisp://downloads */
 function openWispUrl(input: string): boolean {
-  const m = /^wisp:\/\/(settings|library|bookmarks|history|downloads)\/?$/i.exec(input.trim());
+  const m = /^wisp:\/\/(settings|welcome|library|bookmarks|history|downloads)\/?$/i.exec(input.trim());
   if (!m) return false;
   const page = m[1].toLowerCase();
   if (page === 'settings') openSettingsTab();
+  else if (page === 'welcome') openInternalTab(WELCOME_URL);
   else openLibrary(page === 'library' ? 'bookmarks' : (page as 'bookmarks' | 'history' | 'downloads'));
   return true;
 }
@@ -162,7 +171,8 @@ function buildState(): UiState {
     bookmarked: !!a && bookmarks.has(a.url),
     findOpen,
     downloads: { active: downloads.active, total: downloads.list.length },
-    update,
+    update: update ? { version: update.version, url: update.url, mode: update.mode, progress: updateProgress, error: updateError } : null,
+    vpn: { show: settings.showVpn, detected: vpnDetected, proxy: settings.proxyEnabled, appFound: !!(settings.vpnApp || findProtonApp()) },
   };
 }
 
@@ -284,6 +294,36 @@ function applySettings(): void {
   scheduleState();
 }
 
+// ---- Proxy ----
+async function applyProxy(): Promise<void> {
+  const on = settings.proxyEnabled && !!settings.proxyUrl;
+  const cfg = on ? { mode: 'fixed_servers' as const, proxyRules: settings.proxyUrl, proxyBypassRules: '<local>' } : { mode: 'system' as const };
+  const direct = { mode: 'system' as const };
+  const tabsProxied = on && (settings.proxyScope === 'all' || settings.proxyScope === 'browsing');
+  const aiProxied = on && (settings.proxyScope === 'all' || settings.proxyScope === 'ai');
+  await session.defaultSession.setProxy(tabsProxied ? cfg : direct);
+  await session.fromPartition(AI_PARTITION).setProxy(aiProxied ? cfg : direct);
+  proxyTries.clear();
+}
+
+/** Proxy-Anmeldung: Zugangsdaten stammen aus dem verschlüsselten Speicher, höchstens 3 Versuche je Proxy. */
+function setupProxyLogin(): void {
+  app.on('login', (event, _wc, _req, authInfo, callback) => {
+    if (!authInfo.isProxy) return;
+    event.preventDefault();
+    const key = `${authInfo.host}:${authInfo.port}`;
+    const n = (proxyTries.get(key) ?? 0) + 1;
+    proxyTries.set(key, n);
+    const { user, pass } = proxyAuth.data;
+    if (!user || !pass || n > 3 || !safeStorage.isEncryptionAvailable()) return callback();
+    try {
+      callback(user, safeStorage.decryptString(Buffer.from(pass, 'base64')));
+    } catch {
+      callback();
+    }
+  });
+}
+
 /** Nur interne Seiten (file://…/settings.html, library.html) dürfen die Daten-APIs benutzen. */
 const fromInternal = (e: Electron.IpcMainInvokeEvent) => !!e.senderFrame && isInternal(e.senderFrame.url);
 
@@ -303,6 +343,7 @@ function setupInternalIpc(): void {
     settings = sanitize(patch as Record<string, unknown>, settings);
     adblock.setEnabled(settings.adblock);
     saveSettings(settings);
+    void applyProxy();
     applySettings();
     return payload();
   }));
@@ -310,8 +351,21 @@ function setupInternalIpc(): void {
     settings = { ...DEFAULTS };
     adblock.setEnabled(settings.adblock);
     saveSettings(settings);
+    void applyProxy();
     applySettings();
     return payload();
+  }));
+  ipcMain.handle('ui:open-settings', guard(() => { openSettingsTab(); return true; }));
+  ipcMain.handle('welcome:done', guard(() => {
+    const t = tabs.tabs.find((x) => x.url.split('#')[0] === WELCOME_URL);
+    if (t) tabs.close(t.id);
+    focusUrl();
+    return true;
+  }));
+  ipcMain.handle('update:check', guard(async () => {
+    const { info, error } = await checkForUpdate();
+    if (info) { update = info; updateError = null; scheduleState(); }
+    return { current: app.getVersion(), latest: info?.version ?? null, error };
   }));
   ipcMain.handle('perms:list', guard(() => permissions.list()));
   ipcMain.handle('perms:clear', guard(() => { permissions.clear(); return true; }));
@@ -325,6 +379,26 @@ function setupInternalIpc(): void {
   ipcMain.handle('lib:download-open', guard((id: number) => { downloads.open(Number(id)); return true; }));
   ipcMain.handle('lib:download-show', guard((id: number) => { downloads.show(Number(id)); return true; }));
   ipcMain.handle('lib:downloads-clear', guard(() => { downloads.clearFinished(); return true; }));
+  ipcMain.handle('proxy:auth-state', guard(() => ({ user: proxyAuth.data.user, hasPass: !!proxyAuth.data.pass, canEncrypt: safeStorage.isEncryptionAvailable() })));
+  ipcMain.handle('proxy:auth-set', guard((user: string, pass: string) => {
+    user = String(user ?? '').slice(0, 200);
+    pass = String(pass ?? '').slice(0, 500);
+    if (pass && !safeStorage.isEncryptionAvailable()) return { ok: false, error: 'Auf diesem System ist keine sichere Verschlüsselung verfügbar, das Passwort wird nicht gespeichert.' };
+    proxyAuth.data = { user, pass: pass ? safeStorage.encryptString(pass).toString('base64') : '' };
+    proxyAuth.flush();
+    proxyTries.clear();
+    return { ok: true };
+  }));
+  ipcMain.handle('vpn:info', guard(() => ({ configured: settings.vpnApp, found: findProtonApp(), detected: vpnDetected })));
+  ipcMain.handle('vpn:choose', guard(async () => {
+    const r = await dialog.showOpenDialog(win as never, { title: 'VPN-Programm wählen', properties: ['openFile'], filters: process.platform === 'win32' ? [{ name: 'Programme', extensions: ['exe'] }] : [] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    settings.vpnApp = r.filePaths[0];
+    saveSettings(settings);
+    scheduleState();
+    return settings.vpnApp;
+  }));
+  ipcMain.handle('vpn:clear', guard(() => { settings.vpnApp = ''; saveSettings(settings); scheduleState(); return true; }));
   ipcMain.handle('suggest', (e, q: string) => (e.sender === chrome.webContents ? suggest(bookmarks, history, String(q ?? '')) : []));
 }
 
@@ -344,6 +418,46 @@ function showTabMenu(id: number): void {
     { type: 'separator' },
     { label: 'Geschlossenen Tab wiederherstellen', accelerator: 'Ctrl+Shift+T', click: () => tabs.reopenClosed() },
   ]).popup({ window: win });
+}
+
+/** Update herunterladen, prüfen und einspielen (nach Rückfrage). */
+async function startUpdate(): Promise<void> {
+  if (!update || updateProgress !== null) return;
+  const info = update;
+  if (info.mode === 'manual' || !info.asset?.sha256) {
+    void shell.openExternal(info.url);
+    return;
+  }
+  const how = { msi: 'Der Installer wird gestartet und Wisp dabei geschlossen.', appimage: 'Die AppImage wird ersetzt und Wisp startet neu.', portable: 'Die neue Datei wird in deinem Downloads-Ordner abgelegt.' }[info.mode];
+  const r = await dialog.showMessageBox(win as never, {
+    type: 'question',
+    buttons: ['Installieren', 'Release-Seite öffnen', 'Abbrechen'],
+    defaultId: 0,
+    cancelId: 2,
+    message: `Wisp ${info.version} installieren?`,
+    detail: `${how}\n\nDie Datei kommt von GitHub (${info.asset.name}) und wird über ihre SHA-256-Summe auf Beschädigung geprüft. Sie ist nicht digital signiert.`,
+  });
+  if (r.response === 1) return void shell.openExternal(info.url);
+  if (r.response !== 0) return;
+  updateError = null;
+  updateProgress = 0;
+  scheduleState();
+  try {
+    const file = await downloadUpdate(info.asset, (f) => {
+      updateProgress = f;
+      scheduleState();
+    });
+    const res = applyUpdate(info, file);
+    updateProgress = null;
+    scheduleState();
+    if (res.quit) setTimeout(() => app.quit(), 800);
+    else void dialog.showMessageBox(win as never, { type: 'info', message: res.message });
+  } catch (e) {
+    updateProgress = null;
+    updateError = e instanceof Error ? e.message : 'Fehler';
+    scheduleState();
+    void dialog.showMessageBox(win as never, { type: 'error', message: 'Update fehlgeschlagen', detail: `${updateError}\n\nDu kannst die Datei auch manuell von der Release-Seite laden.` });
+  }
 }
 
 function onCommand(cmd: UiCommand): void {
@@ -373,7 +487,12 @@ function onCommand(cmd: UiCommand): void {
       if (h !== overlayH) { overlayH = h; layout(); }
       break;
     }
-    case 'openUpdate': if (update) void shell.openExternal(update.url); break;
+    case 'vpn': {
+      const file = settings.vpnApp || findProtonApp();
+      if (!(file && launchApp(file))) void shell.openExternal('https://protonvpn.com/download');
+      break;
+    }
+    case 'openUpdate': void startUpdate(); break;
   }
 }
 
@@ -388,6 +507,15 @@ function startBackgroundTimers(): void {
       scheduleState();
     }
   }, 3000);
+  // VPN-Erkennung: Proton-Netzwerkadapter vorhanden?
+  setInterval(() => {
+    const d = detectProton();
+    if (d !== vpnDetected) {
+      vpnDetected = d;
+      scheduleState();
+    }
+  }, 4000);
+  vpnDetected = detectProton();
   // Auto-Discard inaktiver Tabs & Auto-Sleep der Seitenleiste
   setInterval(() => {
     tabs.discardIdle(settings.hibernateMinutes);
@@ -395,10 +523,11 @@ function startBackgroundTimers(): void {
   }, 15_000);
   // Update-Hinweis (nur Information, es wird nichts automatisch installiert)
   const check = async () => {
-    if (!settings.checkUpdates) return;
-    const u = await checkForUpdate();
-    if (u && u.version !== update?.version) {
-      update = u;
+    if (!settings.checkUpdates || updateProgress !== null) return;
+    const { info } = await checkForUpdate();
+    if (info && info.version !== update?.version) {
+      update = info;
+      updateError = null;
       scheduleState();
     }
   };
@@ -420,7 +549,9 @@ app.whenReady().then(() => {
   const bStore = new JsonStore<Bookmark[]>(path.join(dir, 'bookmarks.json'), []);
   const pStore = new JsonStore<Decisions>(path.join(dir, 'permissions.json'), {});
   sessionStore = new JsonStore(path.join(dir, 'session.json'), { tabs: [], active: 0 });
-  stores = [hStore, bStore, pStore] as JsonStore<unknown>[];
+  proxyAuth = new JsonStore(path.join(dir, 'proxy-auth.json'), { user: '', pass: '' });
+  stores_extra.push(proxyAuth as JsonStore<unknown>);
+  stores = [hStore, bStore, pStore, ...stores_extra] as JsonStore<unknown>[];
   history = new History(hStore);
   bookmarks = new Bookmarks(bStore);
   permissions = new Permissions(pStore, () => win);
@@ -431,6 +562,9 @@ app.whenReady().then(() => {
     permissions.attach(ses);
     downloads.attach(ses);
   }
+
+  setupProxyLogin();
+  void applyProxy();
 
   win = new BaseWindow({ width: 1440, height: 900, minWidth: 720, minHeight: 480, backgroundColor: '#14161a', title: 'Wisp' });
   win.setMenu(null);
@@ -464,6 +598,11 @@ app.whenReady().then(() => {
 
   const prev = sessionStore.data;
   if (!(settings.restoreSession && tabs.restore(prev.tabs ?? [], prev.active ?? 0))) tabs.open();
+  if (!settings.welcomeShown) {
+    openInternalTab(WELCOME_URL); // erster Start: Willkommensseite
+    settings.welcomeShown = true;
+    saveSettings(settings);
+  }
   win.on('resize', layout);
   win.on('close', flushAll);
   win.on('closed', () => app.quit());
