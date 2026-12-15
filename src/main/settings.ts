@@ -21,6 +21,9 @@ export interface Settings {
   theme: string; // Preset-Name
   accent: string; // '' = Preset-Akzent, sonst #rrggbb
   customCss: string; // eigenes CSS für die Browser-Oberfläche
+  restoreSession: boolean; // Tabs beim Start wiederherstellen
+  httpsOnly: boolean; // http:// automatisch auf https:// hochstufen
+  checkUpdates: boolean; // beim Start nach neuer Version fragen (GitHub)
 }
 
 export const SEARCH_PRESETS: Record<string, string> = {
@@ -59,6 +62,9 @@ export const DEFAULTS: Settings = {
   theme: 'dark',
   accent: '',
   customCss: '',
+  restoreSession: true,
+  httpsOnly: false,
+  checkUpdates: true,
 };
 
 const file = () => path.join(app.getPath('userData'), 'settings.json');
@@ -79,6 +85,9 @@ export function sanitize(input: Partial<Settings> & Record<string, unknown>, bas
   if (typeof input.theme === 'string') s.theme = input.theme.slice(0, 32);
   if (typeof input.accent === 'string') s.accent = /^#[0-9a-f]{6}$/i.test(input.accent) ? input.accent : '';
   if (typeof input.customCss === 'string') s.customCss = input.customCss.slice(0, 20000);
+  if (typeof input.restoreSession === 'boolean') s.restoreSession = input.restoreSession;
+  if (typeof input.httpsOnly === 'boolean') s.httpsOnly = input.httpsOnly;
+  if (typeof input.checkUpdates === 'boolean') s.checkUpdates = input.checkUpdates;
   if (typeof input.lastAi === 'string') s.lastAi = input.lastAi;
   if (Array.isArray(input.aiSites)) {
     const seen = new Set<string>();

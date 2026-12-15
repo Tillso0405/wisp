@@ -1,6 +1,6 @@
 {
   "name": "wisp",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Wisp - schlanker, anpassbarer Browser mit KI-Seitenleiste und Adblocker",
   "main": "dist/main/main.js",
   "scripts": {
@@ -8,7 +8,9 @@
     "start": "npm run build && electron .",
     "dev": "npm run build && electron .",
     "icon": "node scripts/make-icon.js",
-    "dist": "npm run build && electron-builder --win portable msi --x64"
+    "dist": "npm run build && electron-builder --win portable msi --x64",
+    "test": "npm run build && node --test dist/test/",
+    "smoke": "node scripts/smoke.js"
   },
   "license": "MIT",
   "dependencies": {

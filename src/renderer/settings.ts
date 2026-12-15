@@ -1,5 +1,6 @@
 type WispSettings = {
   hibernateMinutes: number; searchUrl: string; homepage: string; showMemory: boolean; adblock: boolean;
+  restoreSession: boolean; httpsOnly: boolean; checkUpdates: boolean;
   sidebarWidth: number; sidebarSide: 'left' | 'right'; lastAi: string;
   aiSites: { id: string; name: string; url: string }[]; theme: string; accent: string; customCss: string;
 };
@@ -8,8 +9,9 @@ type WispPayload = {
   themes: Record<string, { label: string; accent: string; bg: string }>;
   searchPresets: Record<string, string>;
   userData: string;
+  version: string;
 };
-declare const wisp: { get(): Promise<WispPayload>; set(p: Partial<WispSettings>): Promise<WispPayload>; reset(): Promise<WispPayload> };
+declare const wisp: { get(): Promise<WispPayload>; set(p: Partial<WispSettings>): Promise<WispPayload>; reset(): Promise<WispPayload>; clearPermissions(): Promise<boolean> };
 
 (async () => {
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -56,7 +58,10 @@ declare const wisp: { get(): Promise<WispPayload>; set(p: Partial<WispSettings>)
     $<HTMLInputElement>('hibernateMinutes').value = String(s.hibernateMinutes);
     $<HTMLInputElement>('adblock').checked = s.adblock;
     $<HTMLInputElement>('showMemory').checked = s.showMemory;
-    $('path').textContent = 'Daten: ' + data.userData;
+    $<HTMLInputElement>('httpsOnly').checked = s.httpsOnly;
+    $<HTMLInputElement>('restoreSession').checked = s.restoreSession;
+    $<HTMLInputElement>('checkUpdates').checked = s.checkUpdates;
+    $('path').textContent = `Wisp ${data.version} · Daten: ${data.userData}`;
     renderSites();
   }
 
@@ -97,6 +102,10 @@ declare const wisp: { get(): Promise<WispPayload>; set(p: Partial<WispSettings>)
   $('hibernateMinutes').oninput = (e) => save({ hibernateMinutes: Number((e.target as HTMLInputElement).value) });
   $('adblock').onchange = (e) => save({ adblock: (e.target as HTMLInputElement).checked });
   $('showMemory').onchange = (e) => save({ showMemory: (e.target as HTMLInputElement).checked });
+  for (const k of ['httpsOnly', 'restoreSession', 'checkUpdates'] as const) {
+    $(k).onchange = (e) => save({ [k]: (e.target as HTMLInputElement).checked });
+  }
+  $('clearPerms').onclick = async () => { await wisp.clearPermissions(); $('clearPerms').textContent = 'Gelöscht ✓'; };
   $('reset').onclick = async () => { data = await wisp.reset(); render(); };
 
   render();

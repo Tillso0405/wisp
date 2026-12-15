@@ -1,0 +1,132 @@
+// End-to-End-Smoke-Test: startet die gebaute App mit isoliertem Profil und prüft Kernfunktionen per DevTools-Protokoll.
+// Aufruf: npm run smoke   (vorher: npm run build)
+const { spawn, execSync } = require('child_process');
+const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const electron = require('electron');
+const root = path.join(__dirname, '..');
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wisp-smoke-profile-'));
+const dls = fs.mkdtempSync(path.join(os.tmpdir(), 'wisp-smoke-dl-'));
+const PORT = 9300 + Math.floor(Math.random() * 500);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failed = 0;
+async function waitFor(fn, ms = 8000) { const end = Date.now() + ms; while (Date.now() < end) { try { const v = await fn(); if (v) return v; } catch {} await sleep(200); } return null; }
+const check = (name, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : '  ' + extra}`); if (!ok) failed++; };
+
+const server = http.createServer((req, res) => {
+  if (req.url === '/dl') { res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="smoke.txt"' }); return res.end('x'.repeat(2048)); }
+  res.writeHead(200, { 'Content-Type': 'text/html' });
+  res.end(`<title>Smoke Page ${req.url}</title><body><p>wisp banana wisp banana</p><a id=d href="/dl">dl</a></body>`);
+});
+
+let child;
+const launch = () => {
+  child = spawn(electron, [root, `--remote-debugging-port=${PORT}`], { env: { ...process.env, WISP_PROFILE: profile, WISP_DOWNLOADS: dls }, stdio: 'ignore' });
+};
+const targets = async () => (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json());
+async function waitTarget(match, ms = 15000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { try { const t = (await targets()).find(match); if (t) return t; } catch {} await sleep(250); }
+  throw new Error('target timeout');
+}
+async function conn(match) {
+  const t = await waitTarget(match);
+  const ws = new WebSocket(t.webSocketDebuggerUrl);
+  await new Promise((r) => (ws.onopen = r));
+  let id = 0; const pend = new Map();
+  ws.onmessage = (m) => { const d = JSON.parse(m.data); pend.get(d.id)?.(d); };
+  return (expr) => new Promise((r) => { const i = ++id; pend.set(i, (d) => r(d.result?.result?.value)); ws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true, awaitPromise: true } })); });
+}
+const killApp = () => { try { execSync(`taskkill /PID ${child.pid} /T /F`, { stdio: 'ignore' }); } catch {} };
+
+(async () => {
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  launch();
+  let ui = await conn((t) => t.url.endsWith('index.html'));
+  const nav = async (u) => { await ui(`(()=>{const i=document.getElementById('url');i.value=${JSON.stringify(u)};i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}))})()`); await sleep(400); };
+  const tabTitles = async () => JSON.parse(await ui(`JSON.stringify([...document.querySelectorAll('.tab')].map(e=>e.title))`));
+
+  for (let i = 0; i < 20 && (await tabTitles()).length === 0; i++) await sleep(250); // auf ersten State warten
+  check('UI startet mit einem Tab', (await tabTitles()).length === 1);
+
+  await nav(base + '/');
+  await waitFor(async () => (await tabTitles())[0]?.startsWith('Smoke Page'));
+  check('Navigation (Titel)', (await tabTitles())[0].startsWith('Smoke Page'), JSON.stringify(await tabTitles()));
+
+  // Verlauf + Vorschläge
+  const sug = await ui(`api.suggest('smoke').then(r=>JSON.stringify(r))`);
+  check('Verlauf liefert Adress-Vorschlag', JSON.parse(sug).some((s) => s.kind === 'history' && s.url.startsWith(base)), sug);
+
+  // Lesezeichen
+  await ui(`document.getElementById('star').click()`);
+  await waitFor(async () => (await ui(`document.getElementById('star').className`)) === 'on');
+  check('Lesezeichen-Stern aktiv', (await ui(`document.getElementById('star').className`)) === 'on');
+  const sug2 = JSON.parse(await ui(`api.suggest('smoke').then(r=>JSON.stringify(r))`));
+  check('Lesezeichen erscheint zuerst in Vorschlägen', sug2[0]?.kind === 'bookmark');
+
+  // Suche auf der Seite
+  await ui(`api.send({type:'findOpen'})`); await sleep(500);
+  check('Suchleiste sichtbar', (await ui(`!document.getElementById('find').hidden`)) === true);
+  await ui(`(()=>{const f=document.getElementById('findInput');f.value='banana';f.dispatchEvent(new Event('input'))})()`); 
+  await waitFor(async () => /\d+ \/ \d+/.test(await ui(`document.getElementById('findCount').textContent`)));
+  const cnt = await ui(`document.getElementById('findCount').textContent`);
+  check('Treffer auf der Seite gezählt', /\d+ \/ 2/.test(cnt), cnt);
+  await ui(`api.send({type:'findClose'})`); await sleep(300);
+
+  // Download (in temporäres Verzeichnis)
+  await ui(`api.send({type:'newTab'})`); await sleep(500);
+  await nav(base + '/dl');
+  await waitFor(() => fs.existsSync(path.join(dls, 'smoke.txt')) && fs.statSync(path.join(dls, 'smoke.txt')).size === 2048);
+  check('Download-Datei gespeichert', fs.existsSync(path.join(dls, 'smoke.txt')));
+  await ui(`api.send({type:'openLibrary',page:'downloads'})`); await sleep(2000);
+  const lib = await conn((t) => t.url.includes('library.html'));
+  const dlList = await lib(`wisp.downloads().then(d=>JSON.stringify(d.map(x=>[x.filename,x.state])))`);
+  check('Bibliothek zeigt Download', dlList.includes('smoke.txt') && dlList.includes('completed'), dlList);
+  const hist = await lib(`wisp.history('').then(h=>h.length)`);
+  check('Bibliothek zeigt Verlauf', hist >= 1, String(hist));
+
+  // wisp://-Adressen
+  await nav('wisp://history');
+  await waitFor(async () => (await tabTitles()).some((t) => /Bibliothek/.test(t)));
+  check('wisp://history öffnet die Bibliothek', (await tabTitles()).some((t) => /Bibliothek/.test(t)));
+
+  // Fehlerseite
+  await ui(`api.send({type:'newTab'})`); await sleep(500);
+  await nav('http://127.0.0.1:1/');
+  await waitFor(async () => (await tabTitles()).some((t) => /nicht erreichbar/i.test(t)));
+  const titles = await tabTitles();
+  check('Fehlerseite bei nicht erreichbarem Server', titles.some((t) => /nicht erreichbar/i.test(t)), JSON.stringify(titles));
+
+  // Sicherheit: fremde Seiten dürfen die interne API nicht nutzen
+  const page = await conn((t) => t.url.startsWith(base) && t.type === 'page').catch(() => null);
+  if (page) check('Normale Webseite hat keine interne API', (await page(`typeof wisp`)) === 'undefined');
+
+  // Sitzung wiederherstellen
+  await ui(`api.send({type:'newTab'})`); await sleep(500);
+  await nav(base + '/second');
+  await waitFor(async () => (await tabTitles()).some((t) => t.includes('/second')));
+  await sleep(2200); // Sitzung wird entprellt gespeichert
+  const before = await tabTitles();
+  try { const v = await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json(); const w = new WebSocket(v.webSocketDebuggerUrl); await new Promise((r) => (w.onopen = r)); w.send(JSON.stringify({ id: 1, method: 'Browser.close' })); } catch {}
+  await sleep(2500);
+  const sessFile = path.join(profile, 'session.json');
+  const saved = fs.existsSync(sessFile) ? fs.readFileSync(sessFile, 'utf8') : 'fehlt';
+  killApp(); await sleep(1500);
+  launch();
+  ui = await conn((t) => t.url.endsWith('index.html'));
+  await waitFor(async () => (await tabTitles()).length >= 1);
+  await sleep(1500);
+  const after = await tabTitles();
+  check('Sitzung wiederhergestellt (Tab-Anzahl)', after.length === before.length, JSON.stringify({ before, after, saved }));
+  check('Wiederhergestellte Tabs schlafen bis zum Anklicken', (await ui(`document.querySelectorAll('.tab.discarded').length`)) >= after.length - 1);
+
+  killApp(); server.close();
+  console.log(failed ? `\n${failed} FEHLER` : '\nAlles bestanden');
+  await sleep(1500);
+  for (const d of [profile, dls]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* temp, harmless */ } }
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error('Smoke-Test abgebrochen:', e); killApp(); process.exit(2); });

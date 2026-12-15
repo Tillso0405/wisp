@@ -11,14 +11,26 @@
   <button id="back" title="Zurück (Alt+←)">‹</button>
   <button id="fwd" title="Vor (Alt+→)">›</button>
   <button id="reload" title="Neu laden (Strg+R)">↻</button>
-  <input id="url" type="text" spellcheck="false" placeholder="Suchen oder URL eingeben">
+  <input id="url" type="text" spellcheck="false" autocomplete="off" placeholder="Suchen oder URL eingeben">
+  <button id="star" title="Lesezeichen (Strg+D)">☆</button>
   <button id="adblock" title="Adblocker an/aus (Strg+Shift+A)"><span class="ico">🛡</span><span id="blocked">0</span></button>
   <span id="mem" title="RAM-Verbrauch der App"></span>
+  <button id="upd" hidden title="Neue Version verfügbar"></button>
+  <button id="dl" hidden title="Downloads (Strg+J)">⬇</button>
   <span id="ais"></span>
   <button id="sleep" title="KI-Seitenleiste aus dem RAM entladen (Strg+Shift+S)">💤</button>
   <button id="sidebar" title="Seitenleiste (Strg+B)">▐</button>
-  <button id="settings" title="Einstellungen">⚙</button>
+  <button id="library" title="Bibliothek: Lesezeichen, Verlauf, Downloads (Strg+Shift+O)">📚</button>
+  <button id="settings" title="Einstellungen (Strg+,)">⚙</button>
 </div>
+<div id="find" hidden>
+  <input id="findInput" type="text" spellcheck="false" placeholder="Auf der Seite suchen">
+  <span id="findCount"></span>
+  <button id="findPrev" title="Vorheriger (Shift+Enter)">▲</button>
+  <button id="findNext" title="Nächster (Enter)">▼</button>
+  <button id="findClose" title="Schließen (Esc)">✕</button>
+</div>
+<div id="sugg" hidden></div>
 <script src="renderer.js"></script>
 </body>
 </html>

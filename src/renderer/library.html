@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Bibliothek</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:">
+<link rel="stylesheet" href="settings.css">
+<link rel="stylesheet" href="library.css">
+</head><body><main>
+  <h1>Bibliothek</h1>
+  <nav id="nav"><button data-p="bookmarks">Lesezeichen</button><button data-p="history">Verlauf</button><button data-p="downloads">Downloads</button></nav>
+  <div class="bar"><input id="q" type="text" placeholder="Suchen…" spellcheck="false"><button id="clear" class="danger"></button></div>
+  <div id="list"></div>
+</main><script src="library.js"></script></body></html>

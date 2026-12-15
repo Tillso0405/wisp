@@ -1,12 +1,18 @@
-import { app, BaseWindow, Menu, WebContents, WebContentsView, ipcMain, nativeTheme } from 'electron';
+import { app, BaseWindow, Menu, WebContents, WebContentsView, ipcMain, nativeTheme, session, shell } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import { AdBlock } from './adblock';
-import { CHROME_H, Host } from './host';
+import { BASE_CHROME_H, FIND_BAR_H, Host } from './host';
+import { Bookmark, Bookmarks, History, HistoryEntry, suggest } from './data';
+import { Downloads } from './downloads';
+import { attachContextMenu } from './menus';
+import { Decisions, Permissions } from './permissions';
+import { JsonStore } from './store';
+import { UpdateInfo, checkForUpdate } from './updater';
 import { DEFAULTS, SEARCH_PRESETS, Settings, loadSettings, sanitize, saveSettings } from './settings';
 import { THEMES, themeCss } from './theme';
-import { Sidebar } from './sidebar';
-import { TabManager, NEWTAB_URL, SETTINGS_URL } from './tabs';
+import { AI_PARTITION, Sidebar } from './sidebar';
+import { TabManager, NEWTAB_URL, SETTINGS_URL, LIBRARY_URL, isInternal } from './tabs';
 import type { UiCommand, UiState } from '../shared';
 
 // ---- RAM-sparende Chromium-Flags (müssen vor app.ready gesetzt werden) ----
@@ -35,7 +41,8 @@ nativeTheme.themeSource = 'dark';
 // Eigener Name & Datenordner (einmalige Übernahme der Einstellungen aus der Vorversion)
 const OLD_DIR = path.join(app.getPath('appData'), 'ai-browser');
 app.setName('Wisp');
-app.setPath('userData', path.join(app.getPath('appData'), 'Wisp'));
+// WISP_PROFILE: isolierter Datenordner (Tests/Smoke-Runs), schützt das echte Profil
+app.setPath('userData', process.env.WISP_PROFILE || path.join(app.getPath('appData'), 'Wisp'));
 try {
   const dst = path.join(app.getPath('userData'), 'settings.json');
   const src = path.join(OLD_DIR, 'settings.json');
@@ -47,6 +54,8 @@ try {
   /* Migration optional */
 }
 
+if (process.env.WISP_DOWNLOADS) app.setPath('downloads', process.env.WISP_DOWNLOADS); // Tests
+
 if (!app.requestSingleInstanceLock()) app.quit();
 
 let win: BaseWindow;
@@ -55,9 +64,19 @@ let tabs: TabManager;
 let sidebar: Sidebar;
 let adblock: AdBlock;
 let settings: Settings;
+let history: History;
+let bookmarks: Bookmarks;
+let downloads: Downloads;
+let permissions: Permissions;
+let sessionStore: JsonStore<{ tabs: { url: string; title: string }[]; active: number }>;
+let stores: JsonStore<unknown>[] = [];
+let update: UpdateInfo | null = null;
 let memoryMB = 0;
 let stateTimer: NodeJS.Timeout | null = null;
 let chromeReady = false;
+let findOpen = false;
+let fullscreen = false;
+let overlayH = 0; // temporäre Zusatzhöhe der Oberfläche (Adressvorschläge)
 
 const host: Host = {
   get win() {
@@ -66,17 +85,60 @@ const host: Host = {
   get settings() {
     return settings;
   },
+  get chromeH() {
+    return fullscreen ? 0 : BASE_CHROME_H + (findOpen ? FIND_BAR_H : 0);
+  },
+  get fullscreen() {
+    return fullscreen;
+  },
   changed: scheduleState,
   layout,
   attachKeys,
+  visited: (url, title) => history.add(url, title),
+  setFullscreen,
+  toggleBookmark,
+  foundInPage: (active, total) => {
+    if (!chrome.webContents.isDestroyed()) chrome.webContents.send('find-result', active, total);
+  },
 };
 
 function layout(): void {
   if (!win) return;
   const { width, height } = win.getContentBounds();
-  chrome.setBounds({ x: 0, y: 0, width, height: CHROME_H });
+  chrome.setVisible(!fullscreen);
+  chrome.setBounds({ x: 0, y: 0, width, height: host.chromeH + overlayH });
+  if (overlayH > 0) win.contentView.addChildView(chrome); // nach oben holen, damit Vorschläge über der Seite liegen
   tabs.layoutActive(width, height, sidebar.width, settings.sidebarSide);
   sidebar.layout(width, height);
+}
+
+function setFullscreen(on: boolean): void {
+  if (fullscreen === on) return;
+  fullscreen = on;
+  win.setFullScreen(on);
+  layout();
+}
+
+function toggleBookmark(url: string, title: string): void {
+  bookmarks.toggle(url, title);
+  scheduleState();
+}
+
+function friendlyUrl(u: string): string {
+  const base = u.split('#')[0];
+  if (base === SETTINGS_URL) return 'wisp://settings';
+  if (base === LIBRARY_URL) return 'wisp://' + (u.split('#')[1] || 'library');
+  return u;
+}
+
+/** wisp://settings, wisp://library, wisp://history, wisp://bookmarks, wisp://downloads */
+function openWispUrl(input: string): boolean {
+  const m = /^wisp:\/\/(settings|library|bookmarks|history|downloads)\/?$/i.exec(input.trim());
+  if (!m) return false;
+  const page = m[1].toLowerCase();
+  if (page === 'settings') openSettingsTab();
+  else openLibrary(page === 'library' ? 'bookmarks' : (page as 'bookmarks' | 'history' | 'downloads'));
+  return true;
 }
 
 function buildState(): UiState {
@@ -87,7 +149,7 @@ function buildState(): UiState {
   return {
     tabs: tabs.info().map((t) => (t.url === NEWTAB_URL ? { ...t, url: '' } : t)),
     activeId: tabs.activeId,
-    url: isNewTab ? '' : a!.url,
+    url: isNewTab ? '' : friendlyUrl(a!.url),
     canGoBack: !!alive && wc.navigationHistory.canGoBack(),
     canGoForward: !!alive && wc.navigationHistory.canGoForward(),
     loading: !!a?.loading,
@@ -95,6 +157,10 @@ function buildState(): UiState {
     sidebar: { open: sidebar.open, active: sidebar.active, sites: settings.aiSites.map((x) => ({ id: x.id, name: x.name })), loaded: sidebar.loaded() },
     memoryMB,
     showMemory: settings.showMemory,
+    bookmarked: !!a && bookmarks.has(a.url),
+    findOpen,
+    downloads: { active: downloads.active, total: downloads.list.length },
+    update,
   };
 }
 
@@ -103,6 +169,8 @@ function scheduleState(): void {
   stateTimer = setTimeout(() => {
     stateTimer = null;
     if (!chrome.webContents.isDestroyed()) chrome.webContents.send('state', buildState());
+    sessionStore.data = tabs.snapshot();
+    sessionStore.save(1500);
   }, 60);
 }
 
@@ -114,9 +182,18 @@ function attachKeys(wc: WebContents): void {
     const k = input.key.toLowerCase();
     let handled = true;
     if (ctrl && !input.shift && !input.alt && k === 't') tabs.open();
+    else if (ctrl && input.shift && k === 't') tabs.reopenClosed();
     else if (ctrl && !input.shift && k === 'w') tabs.close(tabs.activeId);
     else if (ctrl && !input.shift && k === 'l') focusUrl();
     else if (!ctrl && k === 'f6') focusUrl();
+    else if (ctrl && !input.shift && k === 'f') openFind();
+    else if (ctrl && !input.shift && k === 'd') {
+      const a = tabs.active;
+      if (a) toggleBookmark(a.url, a.title);
+    } else if (ctrl && !input.shift && k === 'h') openLibrary('history');
+    else if (ctrl && !input.shift && k === 'j') openLibrary('downloads');
+    else if (ctrl && input.shift && k === 'o') openLibrary('bookmarks');
+    else if (k === 'f11') win.setFullScreen(!win.isFullScreen());
     else if (ctrl && !input.shift && k === 'r') tabs.active?.view?.webContents.reload();
     else if ((ctrl && input.shift && k === 'r') || (ctrl && k === 'f5')) tabs.active?.view?.webContents.reloadIgnoringCache();
     else if (!ctrl && !input.alt && k === 'f5') tabs.active?.view?.webContents.reload();
@@ -157,11 +234,38 @@ function focusUrl(): void {
   chrome.webContents.send('focus-url');
 }
 
-// ---- Einstellungen (eigene Seite als Tab) & Design ----
-function openSettingsTab(): void {
-  const existing = tabs.tabs.find((t) => t.url === SETTINGS_URL);
+// ---- Suche auf der Seite ----
+function openFind(): void {
+  findOpen = true;
+  layout();
+  scheduleState();
+  chrome.webContents.focus();
+  chrome.webContents.send('find-open');
+}
+
+function closeFind(): void {
+  if (!findOpen) return;
+  findOpen = false;
+  tabs.stopFind();
+  layout();
+  scheduleState();
+  tabs.active?.view?.webContents.focus();
+}
+
+// ---- Interne Seiten: Einstellungen & Bibliothek ----
+function openInternalTab(url: string): void {
+  const base = url.split('#')[0];
+  const existing = tabs.tabs.find((t) => t.url.split('#')[0] === base);
   if (existing) tabs.switchTo(existing.id);
-  else tabs.open(SETTINGS_URL);
+  else tabs.open(url);
+}
+function openSettingsTab(): void {
+  openInternalTab(SETTINGS_URL);
+}
+function openLibrary(page: 'bookmarks' | 'history' | 'downloads' = 'bookmarks'): void {
+  openInternalTab(`${LIBRARY_URL}#${page}`);
+  const t = tabs.active;
+  if (t && t.url.split('#')[0] === LIBRARY_URL) t.view?.webContents.executeJavaScript(`location.hash=${JSON.stringify('#' + page)}`).catch(() => {});
 }
 
 function applyTheme(): void {
@@ -178,34 +282,66 @@ function applySettings(): void {
   scheduleState();
 }
 
-function isSettingsSender(e: Electron.IpcMainInvokeEvent): boolean {
-  return e.senderFrame?.url === SETTINGS_URL;
-}
+/** Nur interne Seiten (file://…/settings.html, library.html) dürfen die Daten-APIs benutzen. */
+const fromInternal = (e: Electron.IpcMainInvokeEvent) => !!e.senderFrame && isInternal(e.senderFrame.url);
 
-function setupSettingsIpc(): void {
+function setupInternalIpc(): void {
   const payload = () => ({
     settings,
     themes: Object.fromEntries(Object.entries(THEMES).map(([k, t]) => [k, { label: t.label, accent: t.vars.accent, bg: t.vars.bg }])),
     searchPresets: SEARCH_PRESETS,
     userData: app.getPath('userData'),
+    version: app.getVersion(),
   });
-  ipcMain.handle('settings:get', (e) => (isSettingsSender(e) ? payload() : null));
-  ipcMain.handle('settings:set', (e, patch: Partial<Settings>) => {
-    if (!isSettingsSender(e) || !patch || typeof patch !== 'object') return null;
+  const guard = <A extends unknown[], R>(fn: (...a: A) => R) => (e: Electron.IpcMainInvokeEvent, ...a: A) => (fromInternal(e) ? fn(...a) : null);
+
+  ipcMain.handle('settings:get', guard(payload));
+  ipcMain.handle('settings:set', guard((patch: Partial<Settings>) => {
+    if (!patch || typeof patch !== 'object') return null;
     settings = sanitize(patch as Record<string, unknown>, settings);
     adblock.setEnabled(settings.adblock);
     saveSettings(settings);
     applySettings();
     return payload();
-  });
-  ipcMain.handle('settings:reset', (e) => {
-    if (!isSettingsSender(e)) return null;
+  }));
+  ipcMain.handle('settings:reset', guard(() => {
     settings = { ...DEFAULTS };
     adblock.setEnabled(settings.adblock);
     saveSettings(settings);
     applySettings();
     return payload();
-  });
+  }));
+  ipcMain.handle('perms:list', guard(() => permissions.list()));
+  ipcMain.handle('perms:clear', guard(() => { permissions.clear(); return true; }));
+  ipcMain.handle('lib:history', guard((q: string) => history.list(String(q ?? ''), 500)));
+  ipcMain.handle('lib:history-remove', guard((url: string) => { history.remove(String(url)); return true; }));
+  ipcMain.handle('lib:history-clear', guard(() => { history.clear(); return true; }));
+  ipcMain.handle('lib:bookmarks', guard((q: string) => bookmarks.list(String(q ?? ''))));
+  ipcMain.handle('lib:bookmark-remove', guard((url: string) => { bookmarks.remove(String(url)); scheduleState(); return true; }));
+  ipcMain.handle('lib:downloads', guard(() => downloads.list));
+  ipcMain.handle('lib:download-cancel', guard((id: number) => { downloads.cancel(Number(id)); return true; }));
+  ipcMain.handle('lib:download-open', guard((id: number) => { downloads.open(Number(id)); return true; }));
+  ipcMain.handle('lib:download-show', guard((id: number) => { downloads.show(Number(id)); return true; }));
+  ipcMain.handle('lib:downloads-clear', guard(() => { downloads.clearFinished(); return true; }));
+  ipcMain.handle('suggest', (e, q: string) => (e.sender === chrome.webContents ? suggest(bookmarks, history, String(q ?? '')) : []));
+}
+
+function showTabMenu(id: number): void {
+  const t = tabs.tabs.find((x) => x.id === id);
+  if (!t) return;
+  Menu.buildFromTemplate([
+    { label: 'Neuer Tab', click: () => { tabs.open(); focusUrl(); } },
+    { type: 'separator' },
+    { label: 'Neu laden', click: () => { tabs.switchTo(id); tabs.active?.view?.webContents.reload(); } },
+    { label: 'Duplizieren', click: () => tabs.duplicate(id) },
+    { label: 'Tab schlafen legen', enabled: id !== tabs.activeId && !!t.view, click: () => tabs.discardById(id) },
+    { type: 'separator' },
+    { label: 'Schließen', click: () => tabs.close(id) },
+    { label: 'Andere Tabs schließen', enabled: tabs.tabs.length > 1, click: () => tabs.closeOthers(id) },
+    { label: 'Tabs rechts schließen', enabled: tabs.tabs[tabs.tabs.length - 1]?.id !== id, click: () => tabs.closeRight(id) },
+    { type: 'separator' },
+    { label: 'Geschlossenen Tab wiederherstellen', accelerator: 'Ctrl+Shift+T', click: () => tabs.reopenClosed() },
+  ]).popup({ window: win });
 }
 
 function onCommand(cmd: UiCommand): void {
@@ -214,7 +350,7 @@ function onCommand(cmd: UiCommand): void {
     case 'newTab': tabs.open(); focusUrl(); break;
     case 'closeTab': tabs.close(cmd.id); break;
     case 'switchTab': tabs.switchTo(cmd.id); break;
-    case 'navigate': tabs.navigate(cmd.input); tabs.active?.view?.webContents.focus(); break;
+    case 'navigate': overlayH = 0; layout(); if (openWispUrl(String(cmd.input))) break; tabs.navigate(cmd.input); tabs.active?.view?.webContents.focus(); break;
     case 'back': wc?.navigationHistory.goBack(); break;
     case 'forward': wc?.navigationHistory.goForward(); break;
     case 'reload': wc?.isLoading() ? wc.stop() : wc?.reload(); break;
@@ -224,6 +360,18 @@ function onCommand(cmd: UiCommand): void {
     case 'sleepSidebar': sidebar.sleep(); break;
     case 'settings':
     case 'openSettings': openSettingsTab(); break;
+    case 'openLibrary': openLibrary(cmd.page ?? 'bookmarks'); break;
+    case 'bookmark': { const a = tabs.active; if (a) toggleBookmark(a.url, a.title); break; }
+    case 'tabMenu': showTabMenu(cmd.id); break;
+    case 'find': tabs.find(String(cmd.text ?? '').slice(0, 500), !!cmd.forward, !!cmd.next); break;
+    case 'findOpen': openFind(); break;
+    case 'findClose': closeFind(); break;
+    case 'overlay': {
+      const h = Math.max(0, Math.min(400, Math.round(Number(cmd.height) || 0)));
+      if (h !== overlayH) { overlayH = h; layout(); }
+      break;
+    }
+    case 'openUpdate': if (update) void shell.openExternal(update.url); break;
   }
 }
 
@@ -243,11 +391,44 @@ function startBackgroundTimers(): void {
     tabs.discardIdle(settings.hibernateMinutes);
     sidebar.sleepIfIdle(settings.hibernateMinutes);
   }, 15_000);
+  // Update-Hinweis (nur Information, es wird nichts automatisch installiert)
+  const check = async () => {
+    if (!settings.checkUpdates) return;
+    const u = await checkForUpdate();
+    if (u && u.version !== update?.version) {
+      update = u;
+      scheduleState();
+    }
+  };
+  setTimeout(check, 8000).unref();
+  setInterval(check, 6 * 3600_000).unref();
+}
+
+function flushAll(): void {
+  sessionStore.data = tabs.snapshot();
+  for (const s of [sessionStore as JsonStore<unknown>, ...stores]) s.flush();
 }
 
 app.whenReady().then(() => {
   settings = loadSettings();
   Menu.setApplicationMenu(null);
+
+  const dir = app.getPath('userData');
+  const hStore = new JsonStore<HistoryEntry[]>(path.join(dir, 'history.json'), []);
+  const bStore = new JsonStore<Bookmark[]>(path.join(dir, 'bookmarks.json'), []);
+  const pStore = new JsonStore<Decisions>(path.join(dir, 'permissions.json'), {});
+  sessionStore = new JsonStore(path.join(dir, 'session.json'), { tabs: [], active: 0 });
+  stores = [hStore, bStore, pStore] as JsonStore<unknown>[];
+  history = new History(hStore);
+  bookmarks = new Bookmarks(bStore);
+  permissions = new Permissions(pStore, () => win);
+  downloads = new Downloads();
+  downloads.onChange = scheduleState;
+
+  for (const ses of [session.defaultSession, session.fromPartition(AI_PARTITION)]) {
+    permissions.attach(ses);
+    downloads.attach(ses);
+  }
 
   win = new BaseWindow({ width: 1440, height: 900, minWidth: 720, minHeight: 480, backgroundColor: '#14161a', title: 'Wisp' });
   win.setMenu(null);
@@ -261,7 +442,9 @@ app.whenReady().then(() => {
   chrome = new WebContentsView({
     webPreferences: { preload: path.join(__dirname, '..', 'preload', 'preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false },
   });
+  chrome.setBackgroundColor('#00000000'); // transparent: Vorschlagsliste überlagert die Seite
   attachKeys(chrome.webContents);
+  attachContextMenu(chrome.webContents, { win: () => win, openTab: (u) => tabs.open(u), searchUrl: () => settings.searchUrl });
   win.contentView.addChildView(chrome);
   chrome.webContents.on('did-finish-load', () => {
     chromeReady = true;
@@ -274,11 +457,13 @@ app.whenReady().then(() => {
     if (e.sender === chrome.webContents) onCommand(cmd);
   });
   ipcMain.on('chrome-ready', () => scheduleState());
-  setupSettingsIpc();
+  setupInternalIpc();
   nativeTheme.themeSource = settings.theme === 'light' ? 'light' : 'dark';
 
-  tabs.open();
+  const prev = sessionStore.data;
+  if (!(settings.restoreSession && tabs.restore(prev.tabs ?? [], prev.active ?? 0))) tabs.open();
   win.on('resize', layout);
+  win.on('close', flushAll);
   win.on('closed', () => app.quit());
   layout();
   win.show();
@@ -288,6 +473,9 @@ app.whenReady().then(() => {
   void adblock.init(); // Filterlisten asynchron laden (Cache in userData)
 });
 
+app.on('before-quit', () => {
+  if (sessionStore) flushAll();
+});
 app.on('second-instance', () => {
   if (win) {
     if (win.isMinimized()) win.restore();
@@ -295,4 +483,3 @@ app.on('second-instance', () => {
   }
 });
 app.on('window-all-closed', () => app.quit());
-
