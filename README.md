@@ -28,6 +28,8 @@ Download from the [Releases page](https://github.com/Tillso0405/wisp/releases):
 On Ubuntu 24.04 and newer the AppImage may refuse to start because of a kernel sandbox restriction; use the `.deb`, or run the AppImage with `--no-sandbox` (this weakens browser security).
 
 > The Windows files are not code-signed yet, so Windows SmartScreen shows an "unknown publisher" warning. Click **More info**, then **Run anyway**.
+>
+> **Windows 11 with Smart App Control (SAC) on:** SAC blocks unsigned apps completely, there is no "Run anyway". Options until Wisp is signed: run from source (`npm install`, `npm start`), or turn SAC off (Windows Security > App & browser control > Smart App Control). Turning SAC off cannot be undone without reinstalling Windows, so only do that if you understand the trade-off.
 
 ## Customize
 
@@ -105,7 +107,7 @@ The SHA-256 check protects against broken downloads, not against a compromised r
 
 ## Code signing
 
-Releases are built in GitHub Actions. Signing through the [SignPath Foundation](https://signpath.org) is prepared but not active yet, see [docs/SIGNING.md](docs/SIGNING.md). Until then Windows SmartScreen shows an "unknown publisher" warning.
+Releases are built in GitHub Actions. Signing through the [SignPath Foundation](https://signpath.org) is prepared but not active yet, see [docs/SIGNING.md](docs/SIGNING.md). Until then Windows SmartScreen shows an "unknown publisher" warning, and Smart App Control (Windows 11) blocks the installer and the app.
 
 ## License
 
