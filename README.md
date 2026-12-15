@@ -110,3 +110,11 @@ Releases are built in GitHub Actions. Signing through the [SignPath Foundation](
 ## License
 
 MIT
+
+
+## Neu in 2.0
+
+- **Standardbrowser**: Einstellungen > Standardbrowser. Windows trägt Wisp ein, du wählst es dann in den Windows-Einstellungen (Windows erlaubt kein stilles Umstellen). Linux: nur mit der .deb.
+- **Lesezeichen-Import**: aus Chrome, Edge, Brave, Vivaldi oder per HTML-Datei (Firefox: Lesezeichen > Exportieren). Bibliothek > Lesezeichen.
+- **KI-Aktionen**: Text markieren, Rechtsklick, "erklären" oder "übersetzen". Seite zusammenfassen: Rechtsklick auf die Seite oder Strg+Umschalt+Y. Der Text landet im Eingabefeld der KI. Gesendet wird nichts, bis du Enter drückst.
+- **Android (Vorschau)**: `android/`, eine eigene App (Kotlin, WebView): Tabs, Adblock, KI-Panel (Claude, Gemini), Lesezeichen. Google-Anmeldung kann in einer WebView blockiert sein.
