@@ -1,0 +1,18 @@
+name: Android probe
+on:
+  push:
+    branches: [android-probe]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "== java"; java -version 2>&1; echo "JAVA_HOME=$JAVA_HOME"; ls /usr/lib/jvm
+          echo "== android"; echo "ANDROID_HOME=$ANDROID_HOME ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          ls "$ANDROID_HOME" || true
+          echo "-- platforms"; ls "$ANDROID_HOME/platforms" || true
+          echo "-- build-tools"; ls "$ANDROID_HOME/build-tools" || true
+          echo "-- cmdline-tools"; ls "$ANDROID_HOME/cmdline-tools" || true
+          echo "== gradle"; gradle -v 2>&1 | head -8 || true
+          echo "== kvm"; ls -l /dev/kvm || true
+          echo "== openssl"; openssl version
