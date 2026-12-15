@@ -13,7 +13,7 @@ export interface DownloadInfo {
   time: number;
 }
 
-const DANGEROUS = /\.(exe|msi|bat|cmd|com|scr|ps1|vbs|vbe|js|jse|wsf|jar|lnk|reg|hta|cpl|msc)$/i;
+const DANGEROUS = /\.(exe|msi|bat|cmd|com|scr|ps1|vbs|vbe|js|jse|wsf|jar|lnk|reg|hta|cpl|msc|sh|bash|run|bin|desktop|appimage|deb|rpm|command|app)$/i;
 
 function uniquePath(dir: string, name: string): string {
   const ext = path.extname(name);

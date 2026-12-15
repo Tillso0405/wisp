@@ -1,4 +1,3 @@
-import { app } from 'electron';
 
 export interface UpdateInfo {
   version: string;
@@ -27,7 +26,7 @@ export async function checkForUpdate(): Promise<UpdateInfo | null> {
     if (!res.ok) return null;
     const j = (await res.json()) as { tag_name?: string; html_url?: string };
     if (!j.tag_name || !j.html_url || !j.html_url.startsWith(`https://github.com/${REPO}/`)) return null;
-    return isNewer(j.tag_name, app.getVersion()) ? { version: j.tag_name.replace(/^v/, ''), url: j.html_url } : null;
+    return isNewer(j.tag_name, require('electron').app.getVersion() as string) ? { version: j.tag_name.replace(/^v/, ''), url: j.html_url } : null;
   } catch {
     return null;
   }

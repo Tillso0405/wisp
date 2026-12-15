@@ -5,7 +5,13 @@ on:
   pull_request:
 jobs:
   test:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      WISP_NO_SANDBOX: ${{ matrix.os == 'ubuntu-latest' && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -13,5 +19,30 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: node node_modules/electron/install.js
       - run: npm test
-      - run: npm run smoke
+      - name: Smoke test (Windows)
+        if: runner.os == 'Windows'
+        run: npm run smoke
+      - name: Smoke test (Linux, virtual display)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb
+          xvfb-run -a npm run smoke
+  package-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run dist:linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wisp-linux
+          path: |
+            release/*.AppImage
+            release/*.deb

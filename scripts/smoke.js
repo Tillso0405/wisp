@@ -24,7 +24,9 @@ const server = http.createServer((req, res) => {
 
 let child;
 const launch = () => {
-  child = spawn(electron, [root, `--remote-debugging-port=${PORT}`], { env: { ...process.env, WISP_PROFILE: profile, WISP_DOWNLOADS: dls }, stdio: 'ignore' });
+  const args = [root, `--remote-debugging-port=${PORT}`];
+  if (process.env.WISP_NO_SANDBOX) args.push('--no-sandbox'); // CI unter Linux: kein SUID-Sandbox-Helper
+  child = spawn(electron, args, { env: { ...process.env, WISP_PROFILE: profile, WISP_DOWNLOADS: dls }, stdio: ['ignore', 'ignore', process.env.CI ? 'inherit' : 'ignore'] });
 };
 const targets = async () => (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json());
 async function waitTarget(match, ms = 15000) {
@@ -40,7 +42,12 @@ async function conn(match) {
   ws.onmessage = (m) => { const d = JSON.parse(m.data); pend.get(d.id)?.(d); };
   return (expr) => new Promise((r) => { const i = ++id; pend.set(i, (d) => r(d.result?.result?.value)); ws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true, awaitPromise: true } })); });
 }
-const killApp = () => { try { execSync(`taskkill /PID ${child.pid} /T /F`, { stdio: 'ignore' }); } catch {} };
+const killApp = () => {
+  try {
+    if (process.platform === 'win32') execSync(`taskkill /PID ${child.pid} /T /F`, { stdio: 'ignore' });
+    else child.kill('SIGKILL');
+  } catch {}
+};
 
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));

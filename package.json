@@ -1,6 +1,6 @@
 {
   "name": "wisp",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Wisp - schlanker, anpassbarer Browser mit KI-Seitenleiste und Adblocker",
   "main": "dist/main/main.js",
   "scripts": {
@@ -10,7 +10,8 @@
     "icon": "node scripts/make-icon.js",
     "dist": "npm run build && electron-builder --win portable msi --x64",
     "test": "npm run build && node --test \"dist/test/*.test.js\"",
-    "smoke": "node scripts/smoke.js"
+    "smoke": "node scripts/smoke.js",
+    "dist:linux": "npm run build && electron-builder --linux AppImage deb --x64"
   },
   "license": "MIT",
   "dependencies": {
@@ -23,7 +24,8 @@
     "electron": "^45.7.0"
   },
   "author": {
-    "name": "Wisp"
+    "name": "Wisp",
+    "email": "Tillso0405@users.noreply.github.com"
   },
   "build": {
     "appId": "com.wisp.browser",
@@ -66,6 +68,49 @@
       "createStartMenuShortcut": true,
       "runAfterFinish": true,
       "artifactName": "Wisp-${version}-setup.msi"
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Network",
+      "synopsis": "Light, customizable browser with an AI sidebar",
+      "description": "Wisp is a lean browser with a built-in adblocker, low RAM use and a sidebar for Claude, Gemini or any site you choose.",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Wisp-${version}-${arch}.${ext}",
+      "desktop": {
+        "entry": {
+          "Name": "Wisp",
+          "Comment": "Light, customizable browser",
+          "Categories": "Network;WebBrowser;",
+          "StartupWMClass": "Wisp"
+        }
+      }
+    },
+    "deb": {
+      "maintainer": "Wisp <Tillso0405@users.noreply.github.com>",
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0"
+      ]
     }
   }
 }
