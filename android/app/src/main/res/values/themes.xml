@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Wisp" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="colorPrimary">#6EA8FE</item>
+        <item name="colorAccent">#6EA8FE</item>
+        <item name="android:windowBackground">#14161A</item>
+        <item name="android:statusBarColor">#1B1E24</item>
+        <item name="android:navigationBarColor">#14161A</item>
+    </style>
+</resources>
