@@ -1,0 +1,8 @@
+.lead { color: #b6bcc7; font-size: 15px; line-height: 1.5; }
+kbd { background: #2f343e; border-radius: 4px; padding: 1px 6px; font: 12px "Segoe UI", sans-serif; }
+code { background: #1b1e24; padding: 1px 6px; border-radius: 4px; }
+section p { margin: 0; line-height: 1.5; }
+.keys { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; color: #b6bcc7; }
+.actions { margin-top: 24px; display: flex; gap: 10px; }
+button.primary { background: #6ea8fe; color: #0b1220; padding: 10px 22px; font-weight: 600; }
+button.primary:hover { background: #8dbbff; }

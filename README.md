@@ -10,6 +10,8 @@ Wisp is a small Chromium-based browser for Windows. It does the basics well (tab
 - **Easy on RAM.** Tabs you haven't touched for a while are put to sleep and reloaded when you click them. The AI sidebar only loads when you first open it and can be unloaded again with one click. A live RAM readout shows what the browser is using.
 - **No ads, by default.** Ads and trackers are blocked at the network level (EasyList, EasyPrivacy and uBlock filter lists), before they load. A shield in the toolbar shows how many requests were blocked on the current page and toggles blocking on or off.
 - **A complete everyday browser.** Bookmarks, history with address-bar suggestions, downloads, find in page, right-click menus, reopen closed tabs, session restore, permission prompts for camera/location/notifications, an optional HTTPS-only mode, and friendly error and crash pages.
+- **VPN and proxy.** A 🔒 button starts your Proton VPN app and shows whether a Proton network adapter is active. Or set your own HTTP/SOCKS proxy for tabs, the AI sidebar, or both.
+- **Updates and welcome.** A first-run welcome page for the basics, and an updater that downloads the new version from GitHub, checks its SHA-256 and installs it.
 - **Make it yours.** Themes, accent color, your own CSS, 17 built-in search engines or any search URL, a custom homepage, and a sidebar you can place left or right. Everything lives in one settings page (`Ctrl+,`).
 - **Small and hackable.** Plain TypeScript, no UI framework, a few thousand lines, with unit tests and an end-to-end smoke test.
 
@@ -60,7 +62,7 @@ Open **Settings** with the gear button or `Ctrl+,`. Changes apply instantly.
 | F12 | DevTools |
 
 Right-click works on pages (open link in new tab, copy, search, inspect) and on tabs (duplicate, sleep, close others, reopen).
-Internal pages have addresses too: `wisp://settings`, `wisp://bookmarks`, `wisp://history`, `wisp://downloads`.
+Internal pages have addresses too: `wisp://settings`, `wisp://welcome`, `wisp://bookmarks`, `wisp://history`, `wisp://downloads`.
 
 ## Build from source
 
@@ -78,10 +80,21 @@ npm run dist:linux  # AppImage and .deb in release/ (run on Linux)
 Code layout: `src/main` (window, tabs, sidebar, adblock, settings, history, downloads, permissions), `src/preload` (secure bridges, `contextIsolation` on), `src/renderer` (browser UI, settings, library and error pages), `src/test` (unit tests).
 Set `WISP_PROFILE=<folder>` to run with a separate data folder.
 
+## VPN and proxy
+
+- **Proton VPN:** Wisp does not log in to Proton for you and never sees your Proton password. Proton has no public API for third-party apps, and a VPN tunnel needs system rights a browser doesn't have. Instead, the 🔒 button starts the installed Proton VPN app (or opens the download page) and turns green when a network adapter with "proton" in its name is up. That detection is a heuristic; if it misses your setup, you can still start the app from the button.
+- **Own proxy:** Settings > VPN & Proxy. Supports `http://`, `https://`, `socks4://` and `socks5://`, for tabs, for the AI sidebar, or for both. Proxy username and password are stored encrypted with the operating system's secure storage (not stored at all where that isn't available). Update checks and the one-time adblock filter download don't use the proxy.
+
+## Updates
+
+Wisp shows a button when a newer release exists on GitHub. Clicking it asks for confirmation, downloads the matching file, checks its SHA-256 against GitHub's published digest and installs it:
+MSI installs start the installer, the AppImage replaces itself and restarts, the portable `.exe` lands in your Downloads folder, and `.deb` installs open the release page.
+The SHA-256 check protects against broken downloads, not against a compromised release, because the files are not digitally signed yet.
+
 ## Privacy and security
 
 - **Your data stays local.** Settings, history, bookmarks and logins are stored in `%APPDATA%\Wisp`. Wisp has no accounts and no telemetry.
-- **One network call of its own:** at startup Wisp asks GitHub for the latest release to show an "update available" button (turn it off in Settings). Nothing is installed automatically.
+- **One network call of its own:** at startup Wisp asks GitHub for the latest release to show an "update available" button (turn it off in Settings). Nothing is installed without your confirmation.
 - **Permissions:** camera, microphone, location, notifications and similar are blocked until you allow them per site. Decisions can be cleared in Settings.
 - **Downloads** go to your Downloads folder; executable file types are never opened directly from Wisp.
 - **HTTPS-only mode** (optional) upgrades `http://` to `https://` except for local addresses.

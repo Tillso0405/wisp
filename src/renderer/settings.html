@@ -36,7 +36,19 @@
     <label><input type="checkbox" id="httpsOnly"> Nur HTTPS: http://-Adressen automatisch auf https:// umstellen</label>
     <label><input type="checkbox" id="restoreSession"> Tabs beim Start wiederherstellen</label>
     <label><input type="checkbox" id="checkUpdates"> Beim Start nach neuer Version suchen (fragt GitHub an)</label>
+    <label><button id="checkNow" class="ghost">Jetzt nach Updates suchen</button> <span id="updMsg" class="hint"></span></label>
     <label>Seitenberechtigungen (Kamera, Standort, …) <button id="clearPerms" class="ghost">Gemerkte Entscheidungen löschen</button></label>
+  </section>
+
+  <section><h2>VPN &amp; Proxy</h2>
+    <p class="hint">Proton VPN: Anmeldung und Verbindung laufen in Protons eigener App. Wisp startet die App und zeigt an, ob ein Proton-Netzwerkadapter aktiv ist. Wisp bekommt dein Proton-Passwort nie.</p>
+    <label><input type="checkbox" id="showVpn"> VPN-Knopf in der Leiste anzeigen</label>
+    <label>VPN-App: <span id="vpnPath" class="hint"></span> <button id="vpnChoose" class="ghost">Wählen…</button> <button id="vpnClear" class="ghost">Automatisch</button></label>
+    <label><input type="checkbox" id="proxyEnabled"> Eigenen Proxy verwenden</label>
+    <label class="col">Proxy-Adresse <input type="text" id="proxyUrl" spellcheck="false" placeholder="socks5://host:1080 oder http://host:8080"></label>
+    <label>Gilt für <select id="proxyScope"><option value="all">Alles</option><option value="browsing">Nur Tabs</option><option value="ai">Nur KI-Seitenleiste</option></select></label>
+    <label>Benutzer <input type="text" id="proxyUser" spellcheck="false"> Passwort <input type="password" id="proxyPass"> <button id="proxyAuthSave" class="ghost">Speichern</button></label>
+    <p class="hint" id="proxyMsg">Der Proxy gilt nur für Webseiten, nicht für Update-Prüfung und Filterlisten-Download der Werbeblocker-Erstinstallation. Das Passwort wird verschlüsselt gespeichert.</p>
   </section>
 
   <section><button id="reset" class="danger">Alles zurücksetzen</button> <span class="hint" id="path"></span></section>

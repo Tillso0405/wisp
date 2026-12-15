@@ -30,6 +30,7 @@ declare const api: {
   $('library').onclick = () => send({ type: 'openLibrary', page: 'bookmarks' });
   $('star').onclick = () => send({ type: 'bookmark' });
   $('dl').onclick = () => send({ type: 'openLibrary', page: 'downloads' });
+  $('vpn').onclick = () => send({ type: 'vpn' });
   $('upd').onclick = () => send({ type: 'openUpdate' });
 
   // ---- Suche auf der Seite ----
@@ -162,9 +163,21 @@ declare const api: {
     $('find').hidden = !s.findOpen;
     $('dl').hidden = s.downloads.active === 0;
     $('dl').textContent = '⬇ ' + s.downloads.active;
+    const vpn = $('vpn');
+    vpn.hidden = !s.vpn.show;
+    vpn.className = s.vpn.detected || s.vpn.proxy ? 'on' : '';
+    vpn.title = [
+      s.vpn.detected ? 'Proton-VPN-Adapter erkannt: VPN scheint aktiv.' : 'Kein Proton-VPN-Adapter erkannt.',
+      s.vpn.proxy ? 'Proxy ist eingeschaltet.' : '',
+      s.vpn.appFound ? 'Klick: Proton-VPN-App öffnen.' : 'Klick: Proton-VPN-Download öffnen (App nicht gefunden).',
+    ].filter(Boolean).join(' ');
     const upd = $('upd');
     upd.hidden = !s.update;
-    if (s.update) upd.textContent = '⬆ v' + s.update.version;
+    if (s.update) {
+      const u = s.update;
+      upd.textContent = u.progress !== null ? `⬇ ${Math.round(u.progress * 100)}%` : u.error ? '⚠ Update' : '⬆ v' + u.version;
+      upd.title = u.progress !== null ? 'Update wird geladen…' : u.error ? `Update fehlgeschlagen: ${u.error}. Klick: erneut versuchen.` : `Wisp ${u.version} ist verfügbar. Klick: ${u.mode === 'manual' ? 'Release-Seite öffnen' : 'installieren'}.`;
+    }
     const mem = $('mem');
     mem.hidden = !s.showMemory;
     mem.textContent = s.memoryMB ? `${s.memoryMB} MB` : '';

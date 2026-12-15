@@ -21,7 +21,8 @@ export interface UiState {
   bookmarked: boolean;
   findOpen: boolean;
   downloads: { active: number; total: number };
-  update: { version: string; url: string } | null;
+  update: { version: string; url: string; mode: 'msi' | 'portable' | 'appimage' | 'manual'; progress: number | null; error: string | null } | null;
+  vpn: { show: boolean; detected: boolean; proxy: boolean; appFound: boolean };
 }
 
 export type UiCommand =
@@ -45,4 +46,5 @@ export type UiCommand =
   | { type: 'findOpen' }
   | { type: 'findClose' }
   | { type: 'overlay'; height: number }
-  | { type: 'openUpdate' };
+  | { type: 'openUpdate' }
+  | { type: 'vpn' };

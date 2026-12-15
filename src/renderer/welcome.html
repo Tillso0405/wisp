@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Willkommen</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:">
+<link rel="stylesheet" href="settings.css">
+<link rel="stylesheet" href="welcome.css">
+</head><body><main>
+  <h1>Willkommen bei Wisp <small id="ver"></small></h1>
+  <p class="lead">Ein leichter, anpassbarer Browser mit eingebautem Werbeblocker und einer Seitenleiste für deine KI-Assistenten. Ein paar Dinge kannst du gleich einstellen, alles lässt sich später unter <code>wisp://settings</code> ändern.</p>
+
+  <section><h2>Design</h2><div id="themes" class="themes"></div></section>
+
+  <section><h2>Suche</h2>
+    <label>Suchmaschine <select id="searchPreset"></select></label>
+  </section>
+
+  <section><h2>Datenschutz &amp; Speed</h2>
+    <label><input type="checkbox" id="adblock"> Werbung und Tracker blockieren</label>
+    <label><input type="checkbox" id="httpsOnly"> Nur HTTPS (http:// automatisch auf https:// umstellen)</label>
+    <p class="hint">Inaktive Tabs schlafen automatisch ein, um Arbeitsspeicher zu sparen.</p>
+  </section>
+
+  <section><h2>KI-Seitenleiste</h2>
+    <p>Mit <kbd>Strg</kbd>+<kbd>B</kbd> öffnest du die Seitenleiste. Beim ersten Öffnen meldest du dich einmalig bei <span id="aiNames"></span> an. Weitere Seiten fügst du in den Einstellungen hinzu.</p>
+  </section>
+
+  <section><h2>VPN</h2>
+    <p>Mit dem 🔒-Knopf startest du die Proton-VPN-App und siehst, ob ein VPN aktiv ist. Dein Proton-Passwort sieht Wisp nie. Alternativ kannst du einen eigenen Proxy eintragen.</p>
+  </section>
+
+  <section><h2>Wichtige Tastenkürzel</h2>
+    <div class="keys">
+      <span><kbd>Strg</kbd>+<kbd>T</kbd> Neuer Tab</span><span><kbd>Strg</kbd>+<kbd>L</kbd> Adressleiste</span>
+      <span><kbd>Strg</kbd>+<kbd>F</kbd> Auf Seite suchen</span><span><kbd>Strg</kbd>+<kbd>D</kbd> Lesezeichen</span>
+      <span><kbd>Strg</kbd>+<kbd>B</kbd> KI-Seitenleiste</span><span><kbd>Strg</kbd>+<kbd>,</kbd> Einstellungen</span>
+      <span><kbd>Strg</kbd>+<kbd>H</kbd> Verlauf</span><span><kbd>Strg</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> Tab wiederherstellen</span>
+    </div>
+  </section>
+
+  <div class="actions"><button id="done" class="primary">Los geht's</button> <button id="more" class="ghost">Alle Einstellungen</button></div>
+</main><script src="welcome.js"></script></body></html>

@@ -23,6 +23,12 @@ export interface Settings {
   restoreSession: boolean; // Tabs beim Start wiederherstellen
   httpsOnly: boolean; // http:// automatisch auf https:// hochstufen
   checkUpdates: boolean; // beim Start nach neuer Version fragen (GitHub)
+  proxyEnabled: boolean; // eigener Proxy (HTTP/SOCKS)
+  proxyUrl: string; // z. B. socks5://host:1080
+  proxyScope: 'all' | 'browsing' | 'ai'; // wofür der Proxy gilt
+  showVpn: boolean; // VPN-Knopf in der Leiste
+  vpnApp: string; // Pfad der VPN-App (nur per Dateidialog gesetzt)
+  welcomeShown: boolean; // Willkommensseite schon gezeigt
 }
 
 export const SEARCH_PRESETS: Record<string, string> = {
@@ -64,10 +70,28 @@ export const DEFAULTS: Settings = {
   restoreSession: true,
   httpsOnly: false,
   checkUpdates: true,
+  proxyEnabled: false,
+  proxyUrl: '',
+  proxyScope: 'all',
+  showVpn: true,
+  vpnApp: '',
+  welcomeShown: false,
 };
 
 // Electron erst bei Bedarf laden, damit die reine Logik ohne Electron testbar bleibt
 const file = () => path.join(require('electron').app.getPath('userData') as string, 'settings.json');
+/** Gültige Proxy-Adresse: http://, https://, socks4:// oder socks5:// mit Host und optionalem Port. */
+export function isProxyUrl(u: string): boolean {
+  try {
+    const x = new URL(u);
+    return (
+      ['http:', 'https:', 'socks4:', 'socks5:'].includes(x.protocol) &&
+      !!x.hostname && !x.username && !x.password && x.pathname.replace(/\/$/, '') === '' && !x.search && !x.hash
+    );
+  } catch {
+    return false;
+  }
+}
 const isHttp = (u: string) => /^https?:\/\/[^\s]+$/i.test(u);
 
 /** Prüft und begrenzt beliebige Eingaben (aus Datei oder Einstellungsseite). */
@@ -88,6 +112,12 @@ export function sanitize(input: Partial<Settings> & Record<string, unknown>, bas
   if (typeof input.restoreSession === 'boolean') s.restoreSession = input.restoreSession;
   if (typeof input.httpsOnly === 'boolean') s.httpsOnly = input.httpsOnly;
   if (typeof input.checkUpdates === 'boolean') s.checkUpdates = input.checkUpdates;
+  if (typeof input.welcomeShown === 'boolean') s.welcomeShown = input.welcomeShown;
+  if (typeof input.showVpn === 'boolean') s.showVpn = input.showVpn;
+  if (input.proxyScope === 'all' || input.proxyScope === 'browsing' || input.proxyScope === 'ai') s.proxyScope = input.proxyScope;
+  if (typeof input.proxyUrl === 'string') s.proxyUrl = isProxyUrl(input.proxyUrl.trim()) ? input.proxyUrl.trim() : '';
+  if (typeof input.proxyEnabled === 'boolean') s.proxyEnabled = input.proxyEnabled;
+  if (!s.proxyUrl) s.proxyEnabled = false; // ohne gültige Adresse kein Proxy
   if (typeof input.lastAi === 'string') s.lastAi = input.lastAi;
   if (Array.isArray(input.aiSites)) {
     const seen = new Set<string>();
@@ -111,7 +141,9 @@ export function loadSettings(): Settings {
   try {
     const raw = JSON.parse(fs.readFileSync(file(), 'utf8'));
     if (raw.searchEngine === 'google' && !raw.searchUrl) raw.searchUrl = SEARCH_PRESETS.Google; // Migration
-    return sanitize(raw, { ...DEFAULTS });
+    const loaded = sanitize(raw, { ...DEFAULTS });
+    if (typeof raw.vpnApp === 'string') loaded.vpnApp = raw.vpnApp; // nur über den Dateidialog änderbar
+    return loaded;
   } catch {
     return { ...DEFAULTS };
   }

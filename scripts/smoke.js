@@ -22,6 +22,14 @@ const server = http.createServer((req, res) => {
   res.end(`<title>Smoke Page ${req.url}</title><body><p>wisp banana wisp banana</p><a id=d href="/dl">dl</a></body>`);
 });
 
+// Test-Proxy: protokolliert Anfragen, verlangt optional Anmeldung (407)
+const proxyLog = []; let proxyAuthExpected = null;
+const proxy = http.createServer((req, res) => {
+  proxyLog.push(req.url);
+  if (proxyAuthExpected && req.headers['proxy-authorization'] !== proxyAuthExpected) { res.writeHead(407, { 'Proxy-Authenticate': 'Basic realm="t"' }); return res.end(); }
+  res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<title>ProxyOK</title>ok');
+});
+
 let child;
 const launch = () => {
   const args = [root, `--remote-debugging-port=${PORT}`];
@@ -40,7 +48,7 @@ async function conn(match) {
   await new Promise((r) => (ws.onopen = r));
   let id = 0; const pend = new Map();
   ws.onmessage = (m) => { const d = JSON.parse(m.data); pend.get(d.id)?.(d); };
-  return (expr) => new Promise((r) => { const i = ++id; pend.set(i, (d) => r(d.result?.result?.value)); ws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true, awaitPromise: true } })); });
+  return (expr) => new Promise((r) => { const i = ++id; const to = setTimeout(() => r(undefined), 10000); pend.set(i, (d) => { clearTimeout(to); r(d.result?.result?.value); }); ws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true, awaitPromise: true } })); });
 }
 const killApp = () => {
   try {
@@ -51,14 +59,22 @@ const killApp = () => {
 
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  await new Promise((r) => proxy.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
   launch();
   let ui = await conn((t) => t.url.endsWith('index.html'));
   const nav = async (u) => { await ui(`(()=>{const i=document.getElementById('url');i.value=${JSON.stringify(u)};i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}))})()`); await sleep(400); };
   const tabTitles = async () => JSON.parse(await ui(`JSON.stringify([...document.querySelectorAll('.tab')].map(e=>e.title))`));
 
-  for (let i = 0; i < 20 && (await tabTitles()).length === 0; i++) await sleep(250); // auf ersten State warten
-  check('UI startet mit einem Tab', (await tabTitles()).length === 1);
+  for (let i = 0; i < 20 && (await tabTitles()).length < 2; i++) await sleep(250); // auf ersten State warten
+  const t0 = await tabTitles();
+  check('Willkommensseite beim ersten Start', t0.some((t) => /Willkommen/.test(t)), JSON.stringify(t0));
+  const wel = await conn((t) => t.url.includes('welcome.html'));
+  check('Willkommensseite hat Designauswahl', (await wel(`document.querySelectorAll('.theme').length`)) >= 5);
+  wel(`wisp.welcomeDone()`); // schließt die Seite selbst, daher nicht auf die Antwort warten
+  await waitFor(async () => (await tabTitles()).length === 1);
+  check('Willkommen schließt sich, ein Tab bleibt', (await tabTitles()).length === 1, JSON.stringify(await tabTitles()));
+  check('VPN-Knopf ist sichtbar', (await ui(`!document.getElementById('vpn').hidden`)) === true);
 
   await nav(base + '/');
   await waitFor(async () => (await tabTitles())[0]?.startsWith('Smoke Page'));
@@ -112,6 +128,29 @@ const killApp = () => {
   const page = await conn((t) => t.url.startsWith(base) && t.type === 'page').catch(() => null);
   if (page) check('Normale Webseite hat keine interne API', (await page(`typeof wisp`)) === 'undefined');
 
+  // Proxy (ohne und mit Anmeldung)
+  await ui(`api.send({type:'openSettings'})`);
+  const st = await conn((t) => t.url.includes('settings.html'));
+  const pport = proxy.address().port;
+  const setProxy = (on) => st(`wisp.set({proxyUrl:'http://127.0.0.1:${pport}',proxyEnabled:${on},proxyScope:'browsing'}).then(d=>d.settings.proxyEnabled)`);
+  check('Proxy lässt sich einschalten', (await setProxy(true)) === true);
+  await ui(`api.send({type:'newTab'})`); await sleep(400);
+  await nav('http://wisp-proxy-test.invalid/hello');
+  await waitFor(async () => (await tabTitles()).some((t) => t === 'ProxyOK'));
+  check('Anfrage läuft über den Proxy', (await tabTitles()).some((t) => t === 'ProxyOK') && proxyLog.some((u) => u.includes('wisp-proxy-test.invalid')), JSON.stringify({ titles: await tabTitles(), proxyLog }));
+  const authState = await st(`wisp.proxyAuthState().then(a=>a.canEncrypt)`);
+  if (authState) {
+    proxyAuthExpected = 'Basic ' + Buffer.from('smoke:geheim').toString('base64'); proxyLog.length = 0;
+    await st(`wisp.proxyAuthSet('smoke','geheim')`);
+    await ui(`api.send({type:'newTab'})`); await sleep(400);
+    await nav('http://wisp-proxy-auth.invalid/x');
+    await waitFor(async () => proxyLog.length >= 2);
+    const stored = fs.readFileSync(path.join(profile, 'proxy-auth.json'), 'utf8');
+    check('Proxy-Anmeldung funktioniert, Passwort liegt nicht im Klartext', proxyLog.length >= 2 && !stored.includes('geheim'), stored);
+  } else console.log('SKIP  Proxy-Anmeldung (keine sichere Verschlüsselung auf diesem System)');
+  check('Proxy lässt sich ausschalten', (await setProxy(false)) === false);
+  await st(`wisp.proxyAuthSet('','')`);
+
   // Sitzung wiederherstellen
   await ui(`api.send({type:'newTab'})`); await sleep(500);
   await nav(base + '/second');
@@ -131,7 +170,7 @@ const killApp = () => {
   check('Sitzung wiederhergestellt (Tab-Anzahl)', after.length === before.length, JSON.stringify({ before, after, saved }));
   check('Wiederhergestellte Tabs schlafen bis zum Anklicken', (await ui(`document.querySelectorAll('.tab.discarded').length`)) >= after.length - 1);
 
-  killApp(); server.close();
+  killApp(); server.close(); proxy.close();
   console.log(failed ? `\n${failed} FEHLER` : '\nAlles bestanden');
   await sleep(1500);
   for (const d of [profile, dls]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* temp, harmless */ } }

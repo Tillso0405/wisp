@@ -43,3 +43,6 @@ button.ai.loaded:not(.on) { border-color: var(--ok); }
 .sg .k { flex: none; font-size: 11px; opacity: .8; }
 .sg .t { overflow: hidden; text-overflow: ellipsis; }
 .sg .u { color: var(--dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+#vpn { font-size: 13px; opacity: .55; }
+#vpn.on { opacity: 1; color: var(--ok); }
+#vpn[hidden] { display: none; }
