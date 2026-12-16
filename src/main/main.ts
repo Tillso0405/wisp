@@ -379,6 +379,14 @@ async function askAi(kind: 'explain' | 'translate' | 'summarize', selection?: st
   await sendToAi(kind === 'explain' ? `Erkläre mir bitte kurz:\n\n"${sel}"` : `Übersetze bitte ins Deutsche (ist der Text schon Deutsch, dann ins Englische):\n\n"${sel}"`);
 }
 
+/** Verlauf, Cookies, Cache und Webspeicher der normalen Tabs löschen (nicht die KI-Seitenleiste). */
+async function clearBrowsingData(): Promise<void> {
+  history.clear();
+  const ses = session.defaultSession;
+  await ses.clearStorageData({ storages: ['cookies', 'localstorage', 'indexdb', 'cachestorage', 'serviceworkers', 'filesystem'] });
+  await ses.clearCache();
+}
+
 // ---- Einmalige Abfrage: Favoriten aus anderen Browsern übernehmen? ----
 async function askImportOnce(): Promise<void> {
   if (process.env.WISP_IMPORT_ROOT) return; // Testmodus: kein Dialog
@@ -475,6 +483,12 @@ function setupInternalIpc(): void {
     const { info, error } = await checkForUpdate();
     if (info) { update = info; updateError = null; scheduleState(); }
     return { current: app.getVersion(), latest: info?.version ?? null, error };
+  }));
+  ipcMain.handle('data:clear', guard(async () => {
+    const r = await dialog.showMessageBox(win as never, { type: 'warning', message: 'Verlauf, Cookies und Cache löschen?', detail: 'Du wirst auf den meisten Webseiten abgemeldet. Lesezeichen, gespeicherte Logins und Einstellungen bleiben. Die KI-Seitenleiste bleibt angemeldet.', buttons: ['Löschen', 'Abbrechen'], defaultId: 1, cancelId: 1 });
+    if (r.response !== 0) return false;
+    await clearBrowsingData();
+    return true;
   }));
   ipcMain.handle('pw:list', guard((q: string) => passwords.list(String(q ?? ''))));
   ipcMain.handle('pw:remove', guard((id: string) => { passwords.remove(String(id)); return true; }));
@@ -726,7 +740,7 @@ function flushAll(): void {
   for (const s of [sessionStore as JsonStore<unknown>, ...stores]) s.flush();
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   settings = loadSettings();
   Menu.setApplicationMenu(null);
 
@@ -757,6 +771,7 @@ app.whenReady().then(() => {
     downloads.attach(ses);
   }
 
+  if (settings.clearOnStart) await clearBrowsingData();
   setupProxyLogin();
   void applyProxy();
 

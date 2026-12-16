@@ -1,6 +1,6 @@
 type WispSettings = {
   hibernateMinutes: number; searchUrl: string; homepage: string; showMemory: boolean; adblock: boolean;
-  restoreSession: boolean; httpsOnly: boolean; bookmarksBar: boolean; checkUpdates: boolean;
+  restoreSession: boolean; httpsOnly: boolean; bookmarksBar: boolean; clearOnStart: boolean; checkUpdates: boolean;
   proxyEnabled: boolean; proxyUrl: string; proxyScope: 'all' | 'browsing' | 'ai'; showVpn: boolean; vpnApp: string;
   sidebarWidth: number; sidebarSide: 'left' | 'right'; lastAi: string;
   aiSites: { id: string; name: string; url: string }[]; theme: string; accent: string; customCss: string;
@@ -17,6 +17,7 @@ declare const wisp: { get(): Promise<WispPayload>; set(p: Partial<WispSettings>)
   proxyAuthSet(u: string, p: string): Promise<{ ok: boolean; error?: string }>;
   vpnInfo(): Promise<{ configured: string; found: string | null; detected: boolean }>;
   checkUpdate(): Promise<{ current: string; latest: string | null; error: string | null }>;
+  clearData(): Promise<boolean>;
   defaultStatus(): Promise<{ platform: string; canRegister: boolean; registered: boolean; portable: boolean; appImage: boolean }>;
   defaultSet(): Promise<{ ok: boolean; message: string }>;
   defaultRemove(): Promise<boolean>;
@@ -69,6 +70,7 @@ declare const wisp: { get(): Promise<WispPayload>; set(p: Partial<WispSettings>)
     $<HTMLInputElement>('showMemory').checked = s.showMemory;
     $<HTMLInputElement>('httpsOnly').checked = s.httpsOnly;
     $<HTMLInputElement>('bookmarksBar').checked = s.bookmarksBar;
+    $<HTMLInputElement>('clearOnStart').checked = s.clearOnStart;
     $<HTMLInputElement>('restoreSession').checked = s.restoreSession;
     $<HTMLInputElement>('checkUpdates').checked = s.checkUpdates;
     $<HTMLInputElement>('showVpn').checked = s.showVpn;
@@ -121,7 +123,7 @@ declare const wisp: { get(): Promise<WispPayload>; set(p: Partial<WispSettings>)
   $('hibernateMinutes').oninput = (e) => save({ hibernateMinutes: Number((e.target as HTMLInputElement).value) });
   $('adblock').onchange = (e) => save({ adblock: (e.target as HTMLInputElement).checked });
   $('showMemory').onchange = (e) => save({ showMemory: (e.target as HTMLInputElement).checked });
-  for (const k of ['httpsOnly', 'bookmarksBar', 'restoreSession', 'checkUpdates'] as const) {
+  for (const k of ['httpsOnly', 'bookmarksBar', 'clearOnStart', 'restoreSession', 'checkUpdates'] as const) {
     $(k).onchange = (e) => save({ [k]: (e.target as HTMLInputElement).checked });
   }
   $('clearPerms').onclick = async () => { await wisp.clearPermissions(); $('clearPerms').textContent = 'Gelöscht ✓'; };
@@ -134,6 +136,7 @@ declare const wisp: { get(): Promise<WispPayload>; set(p: Partial<WispSettings>)
   });
   $('defSet').onclick = async () => { $('defMsg').textContent = (await wisp.defaultSet()).message; };
   $('defRemove').onclick = async () => { await wisp.defaultRemove(); $('defMsg').textContent = 'Eintrag entfernt.'; ($('defRemove') as HTMLButtonElement).hidden = true; };
+  $('clearNow').onclick = async () => { $('clearMsg').textContent = (await wisp.clearData()) ? 'Gelöscht.' : ''; };
   $('checkNow').onclick = async () => {
     $('updMsg').textContent = 'Suche…';
     const r = await wisp.checkUpdate();

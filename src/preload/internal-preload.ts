@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('wisp', {
   vpnClear: () => inv('vpn:clear'),
   openSettings: () => inv('ui:open-settings'),
   checkUpdate: () => inv('update:check'),
+  clearData: () => inv('data:clear'),
   pwList: (q: string) => inv('pw:list', q),
   pwRemove: (id: string) => inv('pw:remove', id),
   pwClear: () => inv('pw:clear'),

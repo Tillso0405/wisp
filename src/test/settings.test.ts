@@ -52,3 +52,9 @@ test('bookmarksBar: nur Boolean, Standard aus', async () => {
   assert.equal(sanitize({ bookmarksBar: true }, DEFAULTS).bookmarksBar, true);
   assert.equal(sanitize({ bookmarksBar: 'ja' as never }, DEFAULTS).bookmarksBar, false);
 });
+
+test('clearOnStart: nur Boolean, Standard aus', async () => {
+  const { sanitize, DEFAULTS } = await import('../main/settings');
+  assert.equal(DEFAULTS.clearOnStart, false);
+  assert.equal(sanitize({ clearOnStart: true }, DEFAULTS).clearOnStart, true);
+});
