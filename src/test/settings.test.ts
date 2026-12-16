@@ -45,3 +45,10 @@ test('Themes: alle Presets liefern vollständige Variablen, Akzent überschreibb
   assert.match(themeCss('rose', '#123456', '.x{}'), /--accent:#123456/);
   assert.match(themeCss('gibtsnicht', '', ''), /--bg:#14161a/);
 });
+
+test('bookmarksBar: nur Boolean, Standard aus', async () => {
+  const { sanitize, DEFAULTS } = await import('../main/settings');
+  assert.equal(DEFAULTS.bookmarksBar, false);
+  assert.equal(sanitize({ bookmarksBar: true }, DEFAULTS).bookmarksBar, true);
+  assert.equal(sanitize({ bookmarksBar: 'ja' as never }, DEFAULTS).bookmarksBar, false);
+});

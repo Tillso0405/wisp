@@ -22,6 +22,7 @@ export interface Settings {
   customCss: string; // eigenes CSS für die Browser-Oberfläche
   restoreSession: boolean; // Tabs beim Start wiederherstellen
   httpsOnly: boolean; // http:// automatisch auf https:// hochstufen
+  bookmarksBar: boolean; // Lesezeichen-Leiste unter der Adresszeile
   checkUpdates: boolean; // beim Start nach neuer Version fragen (GitHub)
   proxyEnabled: boolean; // eigener Proxy (HTTP/SOCKS)
   proxyUrl: string; // z. B. socks5://host:1080
@@ -69,6 +70,7 @@ export const DEFAULTS: Settings = {
   customCss: '',
   restoreSession: true,
   httpsOnly: false,
+  bookmarksBar: false,
   checkUpdates: true,
   proxyEnabled: false,
   proxyUrl: '',
@@ -111,6 +113,7 @@ export function sanitize(input: Partial<Settings> & Record<string, unknown>, bas
   if (typeof input.customCss === 'string') s.customCss = input.customCss.slice(0, 20000);
   if (typeof input.restoreSession === 'boolean') s.restoreSession = input.restoreSession;
   if (typeof input.httpsOnly === 'boolean') s.httpsOnly = input.httpsOnly;
+  if (typeof input.bookmarksBar === 'boolean') s.bookmarksBar = input.bookmarksBar;
   if (typeof input.checkUpdates === 'boolean') s.checkUpdates = input.checkUpdates;
   if (typeof input.welcomeShown === 'boolean') s.welcomeShown = input.welcomeShown;
   if (typeof input.showVpn === 'boolean') s.showVpn = input.showVpn;

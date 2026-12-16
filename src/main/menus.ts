@@ -53,6 +53,7 @@ export function attachContextMenu(wc: WebContents, ctx: MenuCtx): void {
       t.push({ label: 'Zurück', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() });
       t.push({ label: 'Vor', enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() });
       t.push({ label: 'Neu laden', click: () => wc.reload() });
+      t.push({ label: 'Drucken…', accelerator: 'Ctrl+P', click: () => wc.print() });
       if (ctx.ai && isWebUrl(wc.getURL())) {
         const ai = ctx.ai;
         t.push({ type: 'separator' }, { label: `Seite mit ${ai.name()} zusammenfassen`, accelerator: 'Ctrl+Shift+Y', click: () => ai.ask('summarize') });

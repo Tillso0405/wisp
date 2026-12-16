@@ -29,6 +29,9 @@ button.ai.loaded:not(.on) { border-color: var(--ok); }
 #adblock.pending { color: var(--dim); }
 #mem { color: var(--dim); font-size: 11px; padding: 0 4px; white-space: nowrap; }
 #ais { display: inline-flex; gap: 4px; }
+#bmbar { display: flex; align-items: center; gap: 2px; height: 32px; padding: 0 8px; background: var(--tab-active); overflow: hidden; border-top: 1px solid var(--bar); }
+#bmbar[hidden] { display: none; }
+#bmbar button { max-width: 180px; height: 24px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 #find { display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 12px; background: var(--bar); }
 #find[hidden], #sugg[hidden], #upd[hidden], #dl[hidden] { display: none; }
 #findInput { width: 280px; height: 28px; padding: 0 10px; background: var(--bg); color: var(--fg); border: 1px solid transparent; border-radius: 14px; font: inherit; outline: none; user-select: text; }

@@ -137,7 +137,11 @@ export class TabManager {
       if (/^https?:/i.test(url)) this.host.visited(url, tab.title);
       this.host.changed();
     };
-    wc.on('did-navigate', (_e, url) => urlUpdate(url));
+    wc.on('did-navigate', (_e, url) => {
+      urlUpdate(url);
+      const z = this.host.zoomFor(url);
+      if (wc.getZoomLevel() !== z) wc.setZoomLevel(z);
+    });
     wc.on('did-navigate-in-page', (_e, url, isMain) => {
       if (isMain) urlUpdate(url);
     });

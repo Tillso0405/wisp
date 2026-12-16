@@ -161,6 +161,21 @@ declare const api: {
     $('star').textContent = s.bookmarked ? '★' : '☆';
     $('star').className = s.bookmarked ? 'on' : '';
     $('find').hidden = !s.findOpen;
+    const bm = $('bmbar');
+    bm.hidden = !s.bookmarksBar.show;
+    if (s.bookmarksBar.show) {
+      const key = JSON.stringify(s.bookmarksBar.items);
+      if (bm.dataset.k !== key) {
+        bm.dataset.k = key;
+        bm.replaceChildren(...s.bookmarksBar.items.map((b) => {
+          const el = document.createElement('button');
+          el.textContent = b.title || b.url;
+          el.title = b.url;
+          el.onclick = () => send({ type: 'navigate', input: b.url });
+          return el;
+        }));
+      }
+    }
     $('dl').hidden = s.downloads.active === 0;
     $('dl').textContent = '⬇ ' + s.downloads.active;
     const vpn = $('vpn');

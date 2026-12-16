@@ -127,6 +127,12 @@ const killApp = () => {
   const pwl = JSON.parse(await lib(`wisp.pwList('').then(r=>JSON.stringify(r))`));
   check('Login-Liste ist erreichbar (leer)', Array.isArray(pwl) && pwl.length === 0, JSON.stringify(pwl));
 
+  // Lesezeichen-Leiste
+  await ui(`api.send({type:'toggleBookmarksBar'})`);
+  const bar = await waitFor(async () => { const r = JSON.parse(await ui(`JSON.stringify({h:document.getElementById('bmbar').hidden,t:[...document.querySelectorAll('#bmbar button')].map(b=>b.textContent)})`)); return !r.h && r.t.includes('Imp A') ? r : null; }, 8000);
+  check('Lesezeichen-Leiste zeigt importierte Lesezeichen', !!bar, JSON.stringify(bar));
+  await ui(`api.send({type:'toggleBookmarksBar'})`);
+
   // wisp://-Adressen
   await nav('wisp://history');
   await waitFor(async () => (await tabTitles()).some((t) => /Bibliothek/.test(t)));

@@ -2,7 +2,7 @@ import { app, BaseWindow, Menu, Notification, WebContents, WebContentsView, clip
 import * as fs from 'fs';
 import * as path from 'path';
 import { AdBlock } from './adblock';
-import { BASE_CHROME_H, FIND_BAR_H, Host } from './host';
+import { BASE_CHROME_H, BMBAR_H, FIND_BAR_H, Host } from './host';
 import { Bookmark, Bookmarks, History, HistoryEntry, suggest } from './data';
 import { Downloads } from './downloads';
 import { attachContextMenu } from './menus';
@@ -74,6 +74,7 @@ let settings: Settings;
 let history: History;
 let bookmarks: Bookmarks;
 let passwords: Passwords;
+let zoomStore: JsonStore<Record<string, number>>;
 let downloads: Downloads;
 let permissions: Permissions;
 let sessionStore: JsonStore<{ tabs: { url: string; title: string }[]; active: number }>;
@@ -100,7 +101,7 @@ const host: Host = {
     return settings;
   },
   get chromeH() {
-    return fullscreen ? 0 : BASE_CHROME_H + (findOpen ? FIND_BAR_H : 0);
+    return fullscreen ? 0 : BASE_CHROME_H + (settings.bookmarksBar ? BMBAR_H : 0) + (findOpen ? FIND_BAR_H : 0);
   },
   get fullscreen() {
     return fullscreen;
@@ -121,6 +122,10 @@ const host: Host = {
       if (!sec || originOf(wc.getURL()) === null) return;
       void wc.executeJavaScript(`((u,p)=>{const vis=e=>e.offsetParent!==null;const set=(el,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));};const all=[...document.querySelectorAll('input')];const pw=all.find(e=>e.type==='password'&&vis(e));let user=null;if(pw){for(let j=all.indexOf(pw)-1;j>=0;j--){if(vis(all[j])&&/^(text|email|tel)$/.test(all[j].type)){user=all[j];break;}}}if(user&&u)set(user,u);if(pw)set(pw,p);return !!(user||pw);})(${JSON.stringify(sec.username)},${JSON.stringify(sec.password)})`).catch(() => false);
     },
+  },
+  zoomFor: (url) => {
+    const o = originOf(url);
+    return (o && zoomStore?.data[o]) || 0;
   },
   askAi: (kind, text) => void askAi(kind, text),
   aiName: () => (settings.aiSites.find((x) => x.id === settings.lastAi) ?? settings.aiSites[0])?.name ?? 'KI',
@@ -188,6 +193,7 @@ function buildState(): UiState {
     showMemory: settings.showMemory,
     bookmarked: !!a && bookmarks.has(a.url),
     findOpen,
+    bookmarksBar: { show: settings.bookmarksBar, items: settings.bookmarksBar ? bookmarks.list('').slice(0, 40).map((b) => ({ title: b.title, url: b.url })) : [] },
     downloads: { active: downloads.active, total: downloads.list.length },
     update: update ? { version: update.version, url: update.url, mode: update.mode, progress: updateProgress, error: updateError } : null,
     vpn: { show: settings.showVpn, detected: vpnDetected, proxy: settings.proxyEnabled, appFound: !!(settings.vpnApp || findProtonApp()) },
@@ -235,6 +241,8 @@ function attachKeys(wc: WebContents): void {
     else if (input.alt && k === 'arrowright') tabs.active?.view?.webContents.navigationHistory.goForward();
     else if (ctrl && !input.shift && k === 'b') sidebar.toggle();
     else if (ctrl && input.shift && k === 'a') toggleAdblock();
+    else if (ctrl && input.shift && k === 'b') toggleBookmarksBar();
+    else if (ctrl && !input.shift && k === 'p') tabs.active?.view?.webContents.print();
     else if (ctrl && input.shift && k === 'c' && settings.aiSites[0]) sidebar.show(settings.aiSites[0].id);
     else if (ctrl && input.shift && k === 'g' && settings.aiSites[1]) sidebar.show(settings.aiSites[1].id);
     else if (ctrl && !input.shift && k === ',') openSettingsTab();
@@ -243,7 +251,7 @@ function attachKeys(wc: WebContents): void {
     else if (k === 'f12') tabs.active?.view?.webContents.toggleDevTools();
     else if (ctrl && (k === '+' || k === '=')) zoom(wc, 0.5);
     else if (ctrl && k === '-') zoom(wc, -0.5);
-    else if (ctrl && k === '0') wc.setZoomLevel(0);
+    else if (ctrl && k === '0') zoom(wc, 'reset');
     else handled = false;
     if (handled) event.preventDefault();
   });
@@ -255,9 +263,23 @@ function toggleAdblock(): void {
   saveSettings(settings);
 }
 
-function zoom(wc: WebContents, delta: number): void {
+function toggleBookmarksBar(): void {
+  settings.bookmarksBar = !settings.bookmarksBar;
+  saveSettings(settings);
+  layout();
+  scheduleState();
+}
+
+function zoom(wc: WebContents, delta: number | 'reset'): void {
   const target = wc === chrome.webContents ? (tabs.active?.view?.webContents ?? wc) : wc;
-  target.setZoomLevel(Math.max(-3, Math.min(5, target.getZoomLevel() + delta)));
+  const level = delta === 'reset' ? 0 : Math.max(-3, Math.min(5, target.getZoomLevel() + delta));
+  target.setZoomLevel(level);
+  const o = originOf(target.getURL());
+  if (o) {
+    if (level === 0) delete zoomStore.data[o];
+    else zoomStore.data[o] = level;
+    zoomStore.save();
+  }
 }
 
 function focusUrl(): void {
@@ -631,6 +653,7 @@ function onCommand(cmd: UiCommand): void {
     case 'forward': wc?.navigationHistory.goForward(); break;
     case 'reload': wc?.isLoading() ? wc.stop() : wc?.reload(); break;
     case 'toggleAdblock': toggleAdblock(); break;
+    case 'toggleBookmarksBar': toggleBookmarksBar(); break;
     case 'toggleSidebar': sidebar.toggle(); break;
     case 'openAi': sidebar.open && sidebar.active === cmd.which ? sidebar.hide() : sidebar.show(cmd.which); break;
     case 'sleepSidebar': sidebar.sleep(); break;
@@ -715,6 +738,8 @@ app.whenReady().then(() => {
   stores = [hStore, bStore, pStore, ...stores_extra] as JsonStore<unknown>[];
   history = new History(hStore);
   bookmarks = new Bookmarks(bStore);
+  zoomStore = new JsonStore<Record<string, number>>(path.join(dir, 'zoom.json'), {});
+  stores.push(zoomStore as JsonStore<unknown>);
   const pwStore = new JsonStore<PwEntry[]>(path.join(dir, 'logins.json'), []);
   stores.push(pwStore as JsonStore<unknown>);
   passwords = new Passwords(pwStore, {
