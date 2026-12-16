@@ -120,3 +120,12 @@ MIT
 - **Lesezeichen-Import**: aus Chrome, Edge, Brave, Vivaldi oder per HTML-Datei (Firefox: Lesezeichen > Exportieren). Bibliothek > Lesezeichen.
 - **KI-Aktionen**: Text markieren, Rechtsklick, "erklären" oder "übersetzen". Seite zusammenfassen: Rechtsklick auf die Seite oder Strg+Umschalt+Y. Der Text landet im Eingabefeld der KI. Gesendet wird nichts, bis du Enter drückst.
 - **Android (Vorschau)**: `android/`, eine eigene App (Kotlin, WebView): Tabs, Adblock, KI-Panel (Claude, Gemini), Lesezeichen. Google-Anmeldung kann in einer WebView blockiert sein.
+
+## Neu in 2.1 bis 2.5
+
+- **2.1** Beim ersten Start fragt Wisp, ob Favoriten aus Chrome, Edge, Brave oder Vivaldi importiert werden sollen. Logins: Passwort-Export (CSV) in Bibliothek > Logins importieren. Sie werden mit dem Systemschlüssel (`safeStorage`) verschlüsselt gespeichert. Ausfüllen: Rechtsklick ins Feld > "Anmelden als ...". Cookies und Passwörter direkt aus anderen Browsern zu lesen ist bewusst nicht eingebaut.
+- **2.2** Lesezeichen-Leiste (Strg+Shift+B), Zoom pro Webseite wird gemerkt, Drucken (Strg+P).
+- **2.3** Tabs anheften (Rechtsklick auf den Tab).
+- **2.4** Datenschutz: "Browserdaten jetzt löschen" und optional "Beim Start löschen".
+- **2.5** Neue-Tab-Seite mit Kacheln aus den Lesezeichen.
+- **2.6** Neues Aussehen: einheitliche Symbole, leuchtender Fokus, aktiver Tab mit Akzentlinie, runde Adressleiste, neue Neue-Tab-Seite, vier neue Designs (Aurora, Nord, Sonnenuntergang, Mokka).

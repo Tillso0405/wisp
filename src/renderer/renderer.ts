@@ -106,7 +106,7 @@ declare const api: {
     tablist.replaceChildren(
       ...s.tabs.map((t) => {
         const el = document.createElement('div');
-        el.className = 'tab' + (t.id === s.activeId ? ' active' : '') + (t.discarded ? ' discarded' : '');
+        el.className = 'tab' + (t.pinned ? ' pinned' : '') + (t.id === s.activeId ? ' active' : '') + (t.discarded ? ' discarded' : '');
         el.title = t.title + (t.discarded ? ' (schläft)' : '');
         el.oncontextmenu = (e) => { e.preventDefault(); send({ type: 'tabMenu', id: t.id }); };
         el.onmousedown = (e) => {
@@ -130,7 +130,9 @@ declare const api: {
         x.className = 'x';
         x.textContent = '×';
         x.onmousedown = (e) => { e.stopPropagation(); if (e.button === 0) send({ type: 'closeTab', id: t.id }); };
-        el.append(title, x);
+        if (t.pinned) {
+          if (!t.favicon && !t.loading) { const l = document.createElement('span'); l.textContent = (t.title || '•').trim().charAt(0).toUpperCase(); el.append(l); }
+        } else el.append(title, x);
         return el;
       }),
     );
@@ -142,7 +144,7 @@ declare const api: {
     if (document.activeElement !== url) url.value = s.url;
     ($('back') as HTMLButtonElement).disabled = !s.canGoBack;
     ($('fwd') as HTMLButtonElement).disabled = !s.canGoForward;
-    $('reload').textContent = s.loading ? '✕' : '↻';
+    $('reload').classList.toggle('loading', s.loading);
     const ab = $('adblock');
     ab.className = !s.adblock.enabled ? 'off' : s.adblock.ready ? '' : 'pending';
     $('blocked').textContent = s.adblock.enabled ? String(s.adblock.blocked) : 'aus';
@@ -158,11 +160,25 @@ declare const api: {
       }),
     );
     $('sidebar').className = s.sidebar.open ? 'on' : '';
-    $('star').textContent = s.bookmarked ? '★' : '☆';
     $('star').className = s.bookmarked ? 'on' : '';
     $('find').hidden = !s.findOpen;
+    const bm = $('bmbar');
+    bm.hidden = !s.bookmarksBar.show;
+    if (s.bookmarksBar.show) {
+      const key = JSON.stringify(s.bookmarksBar.items);
+      if (bm.dataset.k !== key) {
+        bm.dataset.k = key;
+        bm.replaceChildren(...s.bookmarksBar.items.map((b) => {
+          const el = document.createElement('button');
+          el.textContent = b.title || b.url;
+          el.title = b.url;
+          el.onclick = () => send({ type: 'navigate', input: b.url });
+          return el;
+        }));
+      }
+    }
     $('dl').hidden = s.downloads.active === 0;
-    $('dl').textContent = '⬇ ' + s.downloads.active;
+    $('dlc').textContent = String(s.downloads.active);
     const vpn = $('vpn');
     vpn.hidden = !s.vpn.show;
     vpn.className = s.vpn.detected || s.vpn.proxy ? 'on' : '';

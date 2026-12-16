@@ -30,6 +30,7 @@ class Tab {
   url = NEWTAB_URL;
   favicon = '';
   loading = false;
+  pinned = false;
   lastActive = Date.now();
   constructor(public id: number) {}
   get wc(): WebContents | null {
@@ -57,19 +58,20 @@ export class TabManager {
       favicon: t.favicon,
       loading: t.loading,
       discarded: !t.view,
+      pinned: t.pinned,
     }));
   }
 
   /** Für Sitzungswiederherstellung. */
-  snapshot(): { tabs: { url: string; title: string }[]; active: number } {
+  snapshot(): { tabs: { url: string; title: string; pinned?: boolean }[]; active: number } {
     return {
-      tabs: this.tabs.map((t) => ({ url: t.url, title: t.title })),
+      tabs: this.tabs.map((t) => ({ url: t.url, title: t.title, ...(t.pinned ? { pinned: true } : {}) })),
       active: Math.max(0, this.tabs.findIndex((t) => t.id === this.activeId)),
     };
   }
 
   /** Tabs wiederherstellen; nur der aktive wird wirklich geladen, der Rest schläft. */
-  restore(items: { url: string; title: string }[], active: number): boolean {
+  restore(items: { url: string; title: string; pinned?: boolean }[], active: number): boolean {
     const valid = items.filter((i) => i && typeof i.url === 'string' && /^(https?:|file:)/i.test(i.url)).slice(0, 60);
     if (!valid.length) return false;
     const ids: number[] = [];
@@ -77,6 +79,7 @@ export class TabManager {
       const t = new Tab(this.nextId++);
       t.url = i.url;
       t.title = typeof i.title === 'string' ? i.title.slice(0, 200) : i.url;
+      t.pinned = i.pinned === true;
       t.lastActive = 0; // gilt als sofort schlafbar
       this.tabs.push(t);
       ids.push(t.id);
@@ -113,6 +116,7 @@ export class TabManager {
       searchUrl: () => this.host.settings.searchUrl,
       bookmark: (u, t) => this.host.toggleBookmark(u, t),
       ai: { name: () => this.host.aiName(), ask: (k, t) => this.host.askAi(k, t) },
+      logins: this.host.logins,
     });
     wc.setWindowOpenHandler(({ url }) => {
       if (/^https?:/i.test(url)) this.open(url);
@@ -136,7 +140,16 @@ export class TabManager {
       if (/^https?:/i.test(url)) this.host.visited(url, tab.title);
       this.host.changed();
     };
-    wc.on('did-navigate', (_e, url) => urlUpdate(url));
+    // Neue-Tab-Seite: Kacheln vom Hauptprozess einsetzen (die Seite selbst hat keine API)
+    wc.on('did-finish-load', () => {
+      if (wc.getURL().split('#')[0] !== NEWTAB_URL) return;
+      void wc.executeJavaScript(`window.renderTiles && window.renderTiles(${JSON.stringify(this.host.newTabTiles())})`).catch(() => undefined);
+    });
+    wc.on('did-navigate', (_e, url) => {
+      urlUpdate(url);
+      const z = this.host.zoomFor(url);
+      if (wc.getZoomLevel() !== z) wc.setZoomLevel(z);
+    });
     wc.on('did-navigate-in-page', (_e, url, isMain) => {
       if (isMain) urlUpdate(url);
     });
@@ -236,14 +249,23 @@ export class TabManager {
   }
 
   closeOthers(id: number): void {
-    for (const t of [...this.tabs]) if (t.id !== id) this.close(t.id);
+    for (const t of [...this.tabs]) if (t.id !== id && !t.pinned) this.close(t.id);
     this.switchTo(id);
   }
 
   closeRight(id: number): void {
     const i = this.tabs.findIndex((t) => t.id === id);
     if (i < 0) return;
-    for (const t of this.tabs.slice(i + 1)) this.close(t.id);
+    for (const t of this.tabs.slice(i + 1)) if (!t.pinned) this.close(t.id);
+  }
+
+  /** Tab anheften/lösen. Angeheftete Tabs stehen immer links. */
+  togglePin(id: number): void {
+    const t = this.tabs.find((x) => x.id === id);
+    if (!t) return;
+    t.pinned = !t.pinned;
+    this.tabs = [...this.tabs.filter((x) => x.pinned), ...this.tabs.filter((x) => !x.pinned)];
+    this.host.changed();
   }
 
   duplicate(id: number): void {

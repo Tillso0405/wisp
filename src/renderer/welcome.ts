@@ -26,6 +26,7 @@ type WelcomeApi = {
         const d = document.createElement('div');
         d.className = 'theme' + (s.theme === key ? ' sel' : '');
         d.style.background = t.bg;
+        d.style.color = parseInt(t.bg.slice(1, 3), 16) * 0.299 + parseInt(t.bg.slice(3, 5), 16) * 0.587 + parseInt(t.bg.slice(5, 7), 16) * 0.114 > 150 ? '#1c1f24' : '#e6e8eb';
         d.textContent = t.label;
         const i = document.createElement('i');
         i.style.background = t.accent;

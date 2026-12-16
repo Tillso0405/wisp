@@ -33,6 +33,7 @@
     <label>Inaktive Tabs schlafen legen nach <input type="number" id="hibernateMinutes" min="0" max="1440"> Min. (0 = nie)</label>
     <label><input type="checkbox" id="adblock"> Adblocker aktiv</label>
     <label><input type="checkbox" id="showMemory"> RAM-Verbrauch anzeigen</label>
+    <label><input type="checkbox" id="bookmarksBar"> Lesezeichen-Leiste anzeigen (Strg+Shift+B)</label>
     <label><input type="checkbox" id="httpsOnly"> Nur HTTPS: http://-Adressen automatisch auf https:// umstellen</label>
     <label><input type="checkbox" id="restoreSession"> Tabs beim Start wiederherstellen</label>
     <label><input type="checkbox" id="checkUpdates"> Beim Start nach neuer Version suchen (fragt GitHub an)</label>
@@ -55,6 +56,11 @@
     <label>Gilt für <select id="proxyScope"><option value="all">Alles</option><option value="browsing">Nur Tabs</option><option value="ai">Nur KI-Seitenleiste</option></select></label>
     <label>Benutzer <input type="text" id="proxyUser" spellcheck="false"> Passwort <input type="password" id="proxyPass"> <button id="proxyAuthSave" class="ghost">Speichern</button></label>
     <p class="hint" id="proxyMsg">Der Proxy gilt nur für Webseiten, nicht für Update-Prüfung und Filterlisten-Download der Werbeblocker-Erstinstallation. Das Passwort wird verschlüsselt gespeichert.</p>
+  </section>
+
+  <section><h2>Datenschutz</h2>
+    <label><input type="checkbox" id="clearOnStart"> Beim Start Verlauf, Cookies und Cache löschen (die KI-Seitenleiste bleibt angemeldet)</label>
+    <label><button id="clearNow" class="ghost">Browserdaten jetzt löschen…</button> <span class="hint" id="clearMsg"></span></label>
   </section>
 
   <section><button id="reset" class="danger">Alles zurücksetzen</button> <span class="hint" id="path"></span></section>

@@ -6,6 +6,7 @@ export interface MenuCtx {
   openTab: (url: string) => void;
   searchUrl: () => string;
   bookmark?: (url: string, title: string) => void;
+  logins?: { forUrl: (url: string) => { id: string; username: string }[]; fill: (wc: WebContents, id: string) => void };
   ai?: { name: () => string; ask: (kind: 'explain' | 'translate' | 'summarize', text?: string) => void };
 }
 
@@ -30,6 +31,11 @@ export function attachContextMenu(wc: WebContents, ctx: MenuCtx): void {
       t.push({ label: 'Bild speichern unter…', click: () => wc.downloadURL(p.srcURL) });
       sep();
     }
+    if (p.isEditable && ctx.logins) {
+      const found = ctx.logins.forUrl(wc.getURL());
+      for (const l of found.slice(0, 5)) t.push({ label: `Anmelden als ${l.username || '(ohne Name)'}`, click: () => ctx.logins!.fill(wc, l.id) });
+      if (found.length) t.push({ type: 'separator' });
+    }
     if (p.isEditable) {
       t.push({ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' });
     } else if (p.selectionText) {
@@ -47,6 +53,7 @@ export function attachContextMenu(wc: WebContents, ctx: MenuCtx): void {
       t.push({ label: 'Zurück', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() });
       t.push({ label: 'Vor', enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() });
       t.push({ label: 'Neu laden', click: () => wc.reload() });
+      t.push({ label: 'Drucken…', accelerator: 'Ctrl+P', click: () => wc.print() });
       if (ctx.ai && isWebUrl(wc.getURL())) {
         const ai = ctx.ai;
         t.push({ type: 'separator' }, { label: `Seite mit ${ai.name()} zusammenfassen`, accelerator: 'Ctrl+Shift+Y', click: () => ai.ask('summarize') });

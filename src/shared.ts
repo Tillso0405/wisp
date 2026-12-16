@@ -5,6 +5,7 @@ export interface TabInfo {
   favicon: string;
   loading: boolean;
   discarded: boolean;
+  pinned: boolean;
 }
 
 export interface UiState {
@@ -20,6 +21,7 @@ export interface UiState {
   showMemory: boolean;
   bookmarked: boolean;
   findOpen: boolean;
+  bookmarksBar: { show: boolean; items: { title: string; url: string }[] };
   downloads: { active: number; total: number };
   update: { version: string; url: string; mode: 'msi' | 'portable' | 'appimage' | 'manual'; progress: number | null; error: string | null } | null;
   vpn: { show: boolean; detected: boolean; proxy: boolean; appFound: boolean };
@@ -48,4 +50,6 @@ export type UiCommand =
   | { type: 'overlay'; height: number }
   | { type: 'openUpdate' }
   | { type: 'vpn' }
+  | { type: 'toggleBookmarksBar' }
+  | { type: 'pinTab'; id: number }
   | { type: 'askAi'; kind: 'explain' | 'translate' | 'summarize' };

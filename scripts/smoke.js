@@ -124,6 +124,29 @@ const killApp = () => {
   const imp2 = JSON.parse(await lib(`wisp.importRun('Test|Default').then(r=>JSON.stringify(r))`));
   check('Zweiter Import erzeugt keine Duplikate', imp2.added === 0, JSON.stringify(imp2));
 
+  const pwl = JSON.parse(await lib(`wisp.pwList('').then(r=>JSON.stringify(r))`));
+  check('Login-Liste ist erreichbar (leer)', Array.isArray(pwl) && pwl.length === 0, JSON.stringify(pwl));
+
+  // Tab anheften (Tab-IDs sind nicht im DOM: alle durchprobieren, nicht vorhandene werden ignoriert)
+  for (let id = 1; id < 40; id++) await ui(`api.send({type:'pinTab',id:${id}})`);
+  const pinned = await waitFor(async () => (await ui(`document.querySelectorAll('.tab.pinned').length`)) > 0 ? true : null, 5000);
+  check('Tabs lassen sich anheften', !!pinned);
+  for (let id = 1; id < 40; id++) await ui(`api.send({type:'pinTab',id:${id}})`); // wieder lösen, sonst stimmt die Sitzungs-Prüfung nicht
+  const unpinned = await waitFor(async () => (await ui(`document.querySelectorAll('.tab.pinned').length`)) === 0 ? true : null, 5000);
+  check('Tabs lassen sich wieder lösen', !!unpinned);
+
+  // Lesezeichen-Leiste
+  await ui(`api.send({type:'toggleBookmarksBar'})`);
+  const bar = await waitFor(async () => { const r = JSON.parse(await ui(`JSON.stringify({h:document.getElementById('bmbar').hidden,t:[...document.querySelectorAll('#bmbar button')].map(b=>b.textContent)})`)); return !r.h && r.t.includes('Imp A') ? r : null; }, 8000);
+  check('Lesezeichen-Leiste zeigt importierte Lesezeichen', !!bar, JSON.stringify(bar));
+  await ui(`api.send({type:'toggleBookmarksBar'})`);
+
+  // Neue-Tab-Seite mit Kacheln aus den Lesezeichen
+  await ui(`api.send({type:'newTab'})`);
+  const nt = await conn((t) => t.url.includes('newtab.html'));
+  const tiles = await waitFor(async () => { const r = JSON.parse(await nt(`JSON.stringify([...document.querySelectorAll('#tiles a')].map(a=>a.textContent))`)); return r.length ? r : null; }, 8000);
+  check('Neue-Tab-Seite zeigt Lesezeichen-Kacheln', !!tiles && tiles.some((x) => x.includes('Imp')), JSON.stringify(tiles));
+
   // wisp://-Adressen
   await nav('wisp://history');
   await waitFor(async () => (await tabTitles()).some((t) => /Bibliothek/.test(t)));
