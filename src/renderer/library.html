@@ -5,8 +5,9 @@
 <link rel="stylesheet" href="library.css">
 </head><body><main>
   <h1>Bibliothek</h1>
-  <nav id="nav"><button data-p="bookmarks">Lesezeichen</button><button data-p="history">Verlauf</button><button data-p="downloads">Downloads</button></nav>
+  <nav id="nav"><button data-p="bookmarks">Lesezeichen</button><button data-p="history">Verlauf</button><button data-p="downloads">Downloads</button><button data-p="logins">Logins</button></nav>
   <div class="bar"><input id="q" type="text" placeholder="Suchen…" spellcheck="false"><button id="clear" class="danger"></button></div>
   <div id="import" hidden><span class="hint">Importieren aus:</span> <span id="sources"></span> <button id="importFile" class="ghost">Datei…</button> <span id="importMsg" class="hint"></span></div>
+  <div id="pwimport" hidden><button id="pwImport" class="ghost">Logins importieren (CSV)…</button> <span id="pwMsg" class="hint">Export aus Chrome/Edge/Brave: Passwort-Manager &gt; Einstellungen &gt; Exportieren. Firefox: Logins und Passwörter &gt; Exportieren.</span></div>
   <div id="list"></div>
 </main><script src="library.js"></script></body></html>

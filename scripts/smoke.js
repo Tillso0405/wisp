@@ -124,6 +124,9 @@ const killApp = () => {
   const imp2 = JSON.parse(await lib(`wisp.importRun('Test|Default').then(r=>JSON.stringify(r))`));
   check('Zweiter Import erzeugt keine Duplikate', imp2.added === 0, JSON.stringify(imp2));
 
+  const pwl = JSON.parse(await lib(`wisp.pwList('').then(r=>JSON.stringify(r))`));
+  check('Login-Liste ist erreichbar (leer)', Array.isArray(pwl) && pwl.length === 0, JSON.stringify(pwl));
+
   // wisp://-Adressen
   await nav('wisp://history');
   await waitFor(async () => (await tabTitles()).some((t) => /Bibliothek/.test(t)));

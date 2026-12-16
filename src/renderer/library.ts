@@ -11,13 +11,17 @@ type LibApi = {
   clearDownloads(): Promise<void>;
   importSources(): Promise<{ id: string; label: string }[]>;
   importRun(id: string): Promise<{ added?: number; skipped?: number; error?: string }>;
+  pwList(q: string): Promise<{ id: string; origin: string; username: string; added: number }[]>;
+  pwRemove(id: string): Promise<void>;
+  pwClear(): Promise<boolean>;
+  pwImport(): Promise<{ added?: number; updated?: number; error?: string; canceled?: boolean }>;
   importFile(): Promise<{ added?: number; skipped?: number; error?: string; canceled?: boolean }>;
 };
 (() => {
   const wisp = (globalThis as unknown as { wisp: LibApi }).wisp;
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-  type Page = 'bookmarks' | 'history' | 'downloads';
-  const pageFromHash = (): Page => (['bookmarks', 'history', 'downloads'] as const).find((p) => location.hash === '#' + p) ?? 'bookmarks';
+  type Page = 'bookmarks' | 'history' | 'downloads' | 'logins';
+  const pageFromHash = (): Page => (['bookmarks', 'history', 'downloads', 'logins'] as const).find((p) => location.hash === '#' + p) ?? 'bookmarks';
   let page: Page = pageFromHash();
   let timer: number | undefined;
 
@@ -59,6 +63,7 @@ type LibApi = {
     let rows: HTMLElement[] = [];
     q.hidden = page === 'downloads';
     $('import').hidden = page !== 'bookmarks';
+    $('pwimport').hidden = page !== 'logins';
     clear.hidden = page === 'bookmarks';
     if (page === 'bookmarks') {
       rows = (await wisp.bookmarks(q.value)).map((b) => linkRow(b.title, b.url, b.added, async () => { await wisp.removeBookmark(b.url); render(); }));
@@ -66,6 +71,23 @@ type LibApi = {
       clear.textContent = 'Verlauf löschen';
       clear.onclick = async () => { await wisp.clearHistory(); render(); };
       rows = (await wisp.history(q.value)).map((h) => linkRow(h.title, h.url, h.time, async () => { await wisp.removeHistory(h.url); render(); }));
+    } else if (page === 'logins') {
+      clear.textContent = 'Alle Logins löschen';
+      clear.onclick = async () => { await wisp.pwClear(); render(); };
+      rows = (await wisp.pwList(q.value)).map((l) => {
+        const row = document.createElement('div');
+        row.className = 'row';
+        const main = document.createElement('div');
+        main.className = 'main';
+        const name = document.createElement('div');
+        name.textContent = l.origin;
+        const sub = document.createElement('div');
+        sub.className = 'sub';
+        sub.textContent = (l.username || '(ohne Benutzername)') + ' · Passwort verschlüsselt gespeichert';
+        main.append(name, sub);
+        row.append(main, btn('✕', async () => { await wisp.pwRemove(l.id); render(); }));
+        return row;
+      });
     } else {
       clear.textContent = 'Fertige entfernen';
       clear.onclick = async () => { await wisp.clearDownloads(); render(); };
@@ -111,6 +133,12 @@ type LibApi = {
   void wisp.importSources().then((src) => {
     $('sources').replaceChildren(...src.map((x) => btn(x.label, async () => report(await wisp.importRun(x.id)))));
   });
+  $('pwImport').onclick = async () => {
+    const r = await wisp.pwImport();
+    if (r.canceled) return;
+    $('pwMsg').textContent = r.error ? `Fehler: ${r.error}` : `${r.added} neu, ${r.updated} aktualisiert. Lösche jetzt die CSV-Datei, sie enthält Klartext-Passwörter. Im Eingabefeld einer Seite: Rechtsklick > Anmelden als…`;
+    render();
+  };
   $('importFile').onclick = async () => report(await wisp.importFile());
   for (const b of document.querySelectorAll<HTMLButtonElement>('#nav button')) {
     b.onclick = () => { page = b.dataset.p as Page; location.hash = page; };

@@ -17,6 +17,7 @@ export interface Host {
   foundInPage(active: number, total: number): void;
   askAi(kind: 'explain' | 'translate' | 'summarize', text?: string): void;
   aiName(): string;
+  logins: { forUrl: (url: string) => { id: string; username: string }[]; fill: (wc: import('electron').WebContents, id: string) => void };
 }
 
 export const BASE_CHROME_H = 78; // Tab-Leiste (34) + Toolbar (44)

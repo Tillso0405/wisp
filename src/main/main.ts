@@ -12,6 +12,7 @@ import { UpdateInfo, applyUpdate, checkForUpdate, downloadUpdate } from './updat
 import { detectProton, findProtonApp, launchApp } from './vpn';
 import { isRegisteredWindows, registerWindows, registrableExe, setDefaultLinux, unregisterWindows } from './defaultbrowser';
 import { findSources, readBookmarkFile } from './importer';
+import { originOf, parseLoginCsv, Passwords, PwEntry } from './passwords';
 import { urlsFromArgv } from './url';
 import { DEFAULTS, SEARCH_PRESETS, Settings, loadSettings, sanitize, saveSettings } from './settings';
 import { THEMES, themeCss } from './theme';
@@ -72,6 +73,7 @@ let adblock: AdBlock;
 let settings: Settings;
 let history: History;
 let bookmarks: Bookmarks;
+let passwords: Passwords;
 let downloads: Downloads;
 let permissions: Permissions;
 let sessionStore: JsonStore<{ tabs: { url: string; title: string }[]; active: number }>;
@@ -109,6 +111,17 @@ const host: Host = {
   visited: (url, title) => history.add(url, title),
   setFullscreen,
   toggleBookmark,
+  logins: {
+    forUrl: (url) => {
+      const o = originOf(url);
+      return o && passwords ? passwords.forOrigin(o) : [];
+    },
+    fill: (wc, id) => {
+      const sec = passwords.secret(id);
+      if (!sec || originOf(wc.getURL()) === null) return;
+      void wc.executeJavaScript(`((u,p)=>{const vis=e=>e.offsetParent!==null;const set=(el,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));};const all=[...document.querySelectorAll('input')];const pw=all.find(e=>e.type==='password'&&vis(e));let user=null;if(pw){for(let j=all.indexOf(pw)-1;j>=0;j--){if(vis(all[j])&&/^(text|email|tel)$/.test(all[j].type)){user=all[j];break;}}}if(user&&u)set(user,u);if(pw)set(pw,p);return !!(user||pw);})(${JSON.stringify(sec.username)},${JSON.stringify(sec.password)})`).catch(() => false);
+    },
+  },
   askAi: (kind, text) => void askAi(kind, text),
   aiName: () => (settings.aiSites.find((x) => x.id === settings.lastAi) ?? settings.aiSites[0])?.name ?? 'KI',
   foundInPage: (active, total) => {
@@ -153,7 +166,7 @@ function openWispUrl(input: string): boolean {
   const page = m[1].toLowerCase();
   if (page === 'settings') openSettingsTab();
   else if (page === 'welcome') openInternalTab(WELCOME_URL);
-  else openLibrary(page === 'library' ? 'bookmarks' : (page as 'bookmarks' | 'history' | 'downloads'));
+  else openLibrary(page === 'library' ? 'bookmarks' : (page as 'bookmarks' | 'history' | 'downloads' | 'logins'));
   return true;
 }
 
@@ -280,7 +293,7 @@ function openInternalTab(url: string): void {
 function openSettingsTab(): void {
   openInternalTab(SETTINGS_URL);
 }
-function openLibrary(page: 'bookmarks' | 'history' | 'downloads' = 'bookmarks'): void {
+function openLibrary(page: 'bookmarks' | 'history' | 'downloads' | 'logins' = 'bookmarks'): void {
   openInternalTab(`${LIBRARY_URL}#${page}`);
   const t = tabs.active;
   if (t && t.url.split('#')[0] === LIBRARY_URL) t.view?.webContents.executeJavaScript(`location.hash=${JSON.stringify('#' + page)}`).catch(() => {});
@@ -342,6 +355,29 @@ async function askAi(kind: 'explain' | 'translate' | 'summarize', selection?: st
   const sel = String(selection ?? '').trim().slice(0, 8000);
   if (!sel) return;
   await sendToAi(kind === 'explain' ? `Erkläre mir bitte kurz:\n\n"${sel}"` : `Übersetze bitte ins Deutsche (ist der Text schon Deutsch, dann ins Englische):\n\n"${sel}"`);
+}
+
+// ---- Einmalige Abfrage: Favoriten aus anderen Browsern übernehmen? ----
+async function askImportOnce(): Promise<void> {
+  if (process.env.WISP_IMPORT_ROOT) return; // Testmodus: kein Dialog
+  const flag = path.join(app.getPath('userData'), 'import-asked');
+  if (fs.existsSync(flag)) return;
+  const src = findSources();
+  if (!src.length || !win) return;
+  fs.writeFileSync(flag, '1');
+  const r = await dialog.showMessageBox(win as never, {
+    type: 'question',
+    message: 'Favoriten aus deinen anderen Browsern übernehmen?',
+    detail: `Gefunden: ${src.map((x) => x.label).join(', ')}.\n\nWisp liest dafür nur die Favoriten-Dateien. Passwörter und Cookies werden nicht angefasst. Logins kannst du später in der Bibliothek importieren (Passwort-Export als CSV).`,
+    buttons: ['Favoriten importieren', 'Nein, danke'], defaultId: 0, cancelId: 1,
+  });
+  if (r.response !== 0) return;
+  let added = 0;
+  for (const s of src) {
+    try { added += bookmarks.addMany(readBookmarkFile(s.file)).added; } catch { /* Quelle übersprungen */ }
+  }
+  scheduleState();
+  notify(`${added} Favoriten importiert.`);
 }
 
 // ---- Proxy ----
@@ -410,12 +446,41 @@ function setupInternalIpc(): void {
     const t = tabs.tabs.find((x) => x.url.split('#')[0] === WELCOME_URL);
     if (t) tabs.close(t.id);
     focusUrl();
+    void askImportOnce();
     return true;
   }));
   ipcMain.handle('update:check', guard(async () => {
     const { info, error } = await checkForUpdate();
     if (info) { update = info; updateError = null; scheduleState(); }
     return { current: app.getVersion(), latest: info?.version ?? null, error };
+  }));
+  ipcMain.handle('pw:list', guard((q: string) => passwords.list(String(q ?? ''))));
+  ipcMain.handle('pw:remove', guard((id: string) => { passwords.remove(String(id)); return true; }));
+  ipcMain.handle('pw:clear', guard(async () => {
+    const r = await dialog.showMessageBox(win as never, { type: 'warning', message: 'Alle gespeicherten Logins löschen?', buttons: ['Löschen', 'Abbrechen'], defaultId: 1, cancelId: 1 });
+    if (r.response === 0) passwords.clear();
+    return r.response === 0;
+  }));
+  ipcMain.handle('pw:import', guard(async () => {
+    if (!safeStorage.isEncryptionAvailable()) return { error: 'Auf diesem System gibt es keinen sicheren Speicher (Schlüsselbund). Import abgebrochen.' };
+    const r = await dialog.showOpenDialog(win as never, { title: 'Passwort-Export (CSV) wählen', properties: ['openFile'], filters: [{ name: 'CSV', extensions: ['csv'] }] });
+    if (r.canceled || !r.filePaths[0]) return { canceled: true };
+    const file = r.filePaths[0];
+    const ok = await dialog.showMessageBox(win as never, {
+      type: 'question',
+      message: 'Logins aus dieser Datei importieren?',
+      detail: `${file}\n\nDie Datei enthält Passwörter im Klartext. Wisp speichert sie verschlüsselt. Lösche die CSV-Datei danach selbst (und leere den Papierkorb).`,
+      buttons: ['Importieren', 'Abbrechen'], defaultId: 0, cancelId: 1,
+    });
+    if (ok.response !== 0) return { canceled: true };
+    try {
+      if (fs.statSync(file).size > 20 * 1024 * 1024) return { error: 'Datei zu groß' };
+      const parsed = parseLoginCsv(fs.readFileSync(file, 'utf8'));
+      if (!parsed.length) return { error: 'Keine Logins gefunden. Ist das ein Passwort-Export (Chrome, Edge, Brave, Firefox)?' };
+      return passwords.addMany(parsed);
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : 'Fehler beim Lesen' };
+    }
   }));
   ipcMain.handle('import:sources', guard(() => findSources().map((x) => ({ id: x.id, label: x.label }))));
   ipcMain.handle('import:run', guard((id: string) => {
@@ -650,6 +715,12 @@ app.whenReady().then(() => {
   stores = [hStore, bStore, pStore, ...stores_extra] as JsonStore<unknown>[];
   history = new History(hStore);
   bookmarks = new Bookmarks(bStore);
+  const pwStore = new JsonStore<PwEntry[]>(path.join(dir, 'logins.json'), []);
+  stores.push(pwStore as JsonStore<unknown>);
+  passwords = new Passwords(pwStore, {
+    enc: (v) => safeStorage.encryptString(v).toString('base64'),
+    dec: (v) => safeStorage.decryptString(Buffer.from(v, 'base64')),
+  });
   permissions = new Permissions(pStore, () => win);
   downloads = new Downloads();
   downloads.onChange = scheduleState;
