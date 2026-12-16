@@ -1,8 +1,10 @@
 nav { display: flex; gap: 6px; margin: 16px 0; }
-nav button.sel { background: #6ea8fe; color: #0b1220; }
+nav button { border-radius: 999px; }
+nav button.sel { background: #6ea8fe; color: #0b1220; box-shadow: 0 0 14px rgba(110,168,254,.4); }
 .bar { display: flex; gap: 8px; margin-bottom: 12px; }
 .bar input { flex: 1; background: #1b1e24; color: inherit; border: 1px solid #333945; border-radius: 8px; padding: 8px 10px; font: inherit; }
 .row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 8px; }
+.row { border-radius: 12px; }
 .row:hover { background: #1b1e24; }
 .row .main { flex: 1; min-width: 0; }
 .row a { color: #e6e8eb; text-decoration: none; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

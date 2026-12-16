@@ -1,17 +1,19 @@
 :root { color-scheme: dark; }
 * { box-sizing: border-box; }
-body { margin: 0; background: #14161a; color: #e6e8eb; font: 14px "Segoe UI", system-ui, sans-serif; }
+body { margin: 0; background: radial-gradient(1000px 420px at 50% -120px, #1d2740 0%, #14161a 70%) no-repeat, #14161a; color: #e6e8eb; font: 14px "Segoe UI", system-ui, sans-serif; }
 main { max-width: 720px; margin: 0 auto; padding: 32px 24px 80px; }
-h1 { font-size: 26px; margin: 0 0 4px; } h1 small { font-weight: 400; color: #8b93a0; font-size: 16px; }
+h1 { font-size: 28px; margin: 0 0 4px; font-weight: 700; letter-spacing: -.01em; } h1 small { font-weight: 400; color: #8b93a0; font-size: 16px; }
 h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: #8b93a0; margin: 0 0 12px; }
-section { background: #1b1e24; border-radius: 12px; padding: 18px 20px; margin: 18px 0; display: flex; flex-direction: column; gap: 12px; }
+section { background: #1b1e24; border: 1px solid rgba(255,255,255,.06); box-shadow: 0 6px 20px rgba(0,0,0,.25); border-radius: 16px; padding: 18px 20px; margin: 18px 0; display: flex; flex-direction: column; gap: 12px; }
 label { display: flex; align-items: center; gap: 10px; }
 label.col { flex-direction: column; align-items: stretch; gap: 6px; }
 input[type=text], input[type=number], select, textarea { background: #14161a; color: inherit; border: 1px solid #333945; border-radius: 8px; padding: 8px 10px; font: inherit; }
 input[type=number] { width: 80px; }
 textarea { font-family: Consolas, monospace; font-size: 12px; resize: vertical; }
-input:focus, select:focus, textarea:focus { outline: 2px solid #6ea8fe; border-color: transparent; }
-button { background: #2f343e; color: inherit; border: 0; border-radius: 8px; padding: 8px 14px; font: inherit; cursor: pointer; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: #6ea8fe; box-shadow: 0 0 0 3px rgba(110,168,254,.28); }
+input[type=checkbox] { accent-color: #6ea8fe; width: 16px; height: 16px; }
+button { background: #2f343e; color: inherit; border: 0; border-radius: 10px; padding: 8px 14px; font: inherit; cursor: pointer; transition: background .15s, transform .1s; }
+button:active { transform: scale(.97); }
 button:hover { background: #3d434f; }
 button.ghost { background: transparent; border: 1px solid #333945; align-self: flex-start; padding: 5px 10px; }
 button.danger { background: #5b2623; } button.danger:hover { background: #7a312d; }

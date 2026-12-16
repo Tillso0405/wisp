@@ -128,3 +128,4 @@ MIT
 - **2.3** Tabs anheften (Rechtsklick auf den Tab).
 - **2.4** Datenschutz: "Browserdaten jetzt löschen" und optional "Beim Start löschen".
 - **2.5** Neue-Tab-Seite mit Kacheln aus den Lesezeichen.
+- **2.6** Neues Aussehen: einheitliche Symbole, leuchtender Fokus, aktiver Tab mit Akzentlinie, runde Adressleiste, neue Neue-Tab-Seite, vier neue Designs (Aurora, Nord, Sonnenuntergang, Mokka).

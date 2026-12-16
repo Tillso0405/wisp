@@ -2,16 +2,19 @@
 <html lang="de"><head><meta charset="utf-8"><title>Neuer Tab</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'">
 <style>
-html,body{height:100%;margin:0;background:#14161a;color:#8b93a0;font:14px "Segoe UI",system-ui,sans-serif}
+html,body{height:100%;margin:0;background:radial-gradient(900px 500px at 50% 30%,#1f2a44 0%,#14161a 62%);color:#8b93a0;font:14px "Segoe UI",system-ui,sans-serif}
 body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px}
 #hint{color:#6b7380}
+#logo{font-size:54px;font-weight:700;letter-spacing:-.02em;background:linear-gradient(90deg,#8fb8ff,#c28bff 55%,#ff8fb5);-webkit-background-clip:text;background-clip:text;color:transparent}
 #tiles{display:grid;grid-template-columns:repeat(4,120px);gap:14px;max-width:560px}
 #tiles a{display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 6px;border-radius:12px;color:#e6e8eb;text-decoration:none;font-size:12px}
-#tiles a:hover{background:#1b1e24}
-#tiles .ic{width:44px;height:44px;border-radius:50%;background:#262a31;display:flex;align-items:center;justify-content:center;font-size:20px;color:#6ea8fe}
+#tiles a{transition:background .15s,transform .15s}
+#tiles a:hover{background:#1b1e24;transform:translateY(-2px)}
+#tiles .ic{width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#2a3350,#262a31);box-shadow:0 4px 14px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;font-size:20px;color:#6ea8fe}
 #tiles .t{max-width:108px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 </head><body>
+<div id="logo">Wisp</div>
 <div id="tiles"></div>
 <div id="hint">Strg+L zum Suchen oder Eingeben einer URL</div>
 <script src="newtab.js"></script>

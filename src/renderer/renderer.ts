@@ -144,7 +144,7 @@ declare const api: {
     if (document.activeElement !== url) url.value = s.url;
     ($('back') as HTMLButtonElement).disabled = !s.canGoBack;
     ($('fwd') as HTMLButtonElement).disabled = !s.canGoForward;
-    $('reload').textContent = s.loading ? '✕' : '↻';
+    $('reload').classList.toggle('loading', s.loading);
     const ab = $('adblock');
     ab.className = !s.adblock.enabled ? 'off' : s.adblock.ready ? '' : 'pending';
     $('blocked').textContent = s.adblock.enabled ? String(s.adblock.blocked) : 'aus';
@@ -160,7 +160,6 @@ declare const api: {
       }),
     );
     $('sidebar').className = s.sidebar.open ? 'on' : '';
-    $('star').textContent = s.bookmarked ? '★' : '☆';
     $('star').className = s.bookmarked ? 'on' : '';
     $('find').hidden = !s.findOpen;
     const bm = $('bmbar');
@@ -179,7 +178,7 @@ declare const api: {
       }
     }
     $('dl').hidden = s.downloads.active === 0;
-    $('dl').textContent = '⬇ ' + s.downloads.active;
+    $('dlc').textContent = String(s.downloads.active);
     const vpn = $('vpn');
     vpn.hidden = !s.vpn.show;
     vpn.className = s.vpn.detected || s.vpn.proxy ? 'on' : '';
