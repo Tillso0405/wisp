@@ -389,13 +389,18 @@ class MainActivity : AppCompatActivity() {
         return w
     }
 
+    private fun isGoogleLogin(u: Uri?) = u?.host == "accounts.google.com"
+
+    /** Browserkennung pro Adresse: Google-Anmeldeseiten bekommen die Firefox-Kennung, alles andere Chrome. */
+    private fun uaFor(tab: Tab?, u: Uri?): String = when {
+        tab?.desktop == true -> DESKTOP_UA
+        prefs.uaFirefox || isGoogleLogin(u) -> FIREFOX_UA
+        else -> chromeUa
+    }
+
     private fun applySettings(t: Tab) {
         t.web.settings.textZoom = prefs.textZoom
-        t.web.settings.userAgentString = when {
-            t.desktop -> DESKTOP_UA
-            prefs.uaFirefox -> FIREFOX_UA
-            else -> chromeUa
-        }
+        t.web.settings.userAgentString = uaFor(t, t.url.takeIf { it.isNotEmpty() }?.let { Uri.parse(it) })
     }
 
     private fun newTab(url: String?, existing: WebView? = null): Tab {
@@ -408,7 +413,11 @@ class MainActivity : AppCompatActivity() {
         content.addView(w, FrameLayout.LayoutParams(-1, -1))
         applySettings(tab)
         select(tab)
-        if (url != null) w.loadUrl(Urls.normalize(url, prefs.searchUrl, prefs.httpsOnly).ifEmpty { NEWTAB_URL })
+        if (url != null) {
+            val target = Urls.normalize(url, prefs.searchUrl, prefs.httpsOnly).ifEmpty { NEWTAB_URL }
+            w.settings.userAgentString = uaFor(tab, Uri.parse(target))
+            w.loadUrl(target)
+        }
         updateTabCount()
         return tab
     }
@@ -471,6 +480,10 @@ class MainActivity : AppCompatActivity() {
             val u = req.url
             val sc = u.scheme
             if (sc == "http" && prefs.httpsOnly) { view.loadUrl(u.toString().replaceFirst("http://", "https://")); return true }
+            if (sc == "http" || sc == "https") {
+                val want = uaFor(tab, u)
+                if (view.settings.userAgentString != want) { view.settings.userAgentString = want; view.loadUrl(u.toString()); return true }
+            }
             if (sc == "http" || sc == "https" || sc == "about" || sc == "data" || sc == "blob") return false
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE))
@@ -590,12 +603,15 @@ class MainActivity : AppCompatActivity() {
         rebuildAiBar()
         val holder = aiHolder ?: return
         val view = aiViews.getOrPut(site.name) {
-            makeWebView(firefox = true).also { w ->
-                // Firefox-Kennung: Google lässt die Anmeldung in der WebView damit eher zu
+            makeWebView().also { w ->
+                // Chrome-Kennung (Cloudflare mag das), nur Google-Anmeldeseiten bekommen die Firefox-Kennung
                 w.webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                         val s = r.url.scheme
-                        return s != "http" && s != "https"
+                        if (s != "http" && s != "https") return true
+                        val want = if (isGoogleLogin(r.url)) FIREFOX_UA else chromeUa
+                        if (v.settings.userAgentString != want) { v.settings.userAgentString = want; v.loadUrl(r.url.toString()); return true }
+                        return false
                     }
                 }
                 w.webChromeClient = object : WebChromeClient() {

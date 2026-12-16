@@ -23,11 +23,12 @@ sleep 15
 shot 02-ai-panel
 
 adb shell am force-stop $APP
-adb shell am start -W -n $APP/.MainActivity -a android.intent.action.VIEW -d https://accounts.google.com/ --es ua firefox
+adb shell am start -W -n $APP/.MainActivity -a android.intent.action.VIEW -d 'https://accounts.google.com/o/oauth2/v2/auth?client_id=wisp-test.apps.googleusercontent.com&redirect_uri=https://example.com/cb&response_type=code&scope=email' --es ua firefox
 sleep 15
 shot 03-google-firefox-ua
+adb logcat -d | grep -E 'AndroidRuntime|ActivityTaskManager.*wisp|app.wisp' | tail -15
 adb shell am force-stop $APP
-adb shell am start -W -n $APP/.MainActivity -a android.intent.action.VIEW -d https://accounts.google.com/ --es ua chrome
+adb shell am start -W -n $APP/.MainActivity -a android.intent.action.VIEW -d 'https://accounts.google.com/o/oauth2/v2/auth?client_id=wisp-test.apps.googleusercontent.com&redirect_uri=https://example.com/cb&response_type=code&scope=email' --es ua chrome
 sleep 15
 shot 04-google-chrome-ua
 
