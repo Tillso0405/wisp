@@ -1,3 +1,5 @@
+> **Project status: archived.** Wisp is no longer maintained. The last release is v2.6.0. The code and the downloads stay available (MIT license). Windows builds are unsigned, so Windows 11 Smart App Control blocks them (see below). Use at your own risk.
+
 # Wisp
 
 **A light, fast, customizable desktop browser with your AI assistants built in.**
