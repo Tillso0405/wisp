@@ -6,6 +6,8 @@ html, body { height: 100%; background: transparent; color: var(--fg); font: 13px
 .tab { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; width: 200px; min-width: 56px; flex: 0 1 200px; background: var(--tab); border-radius: 8px 8px 0 0; color: var(--dim); cursor: default; overflow: hidden; }
 .tab:hover { background: var(--bar); }
 .tab.active { background: var(--tab-active); color: var(--fg); }
+.tab.pinned { width: 44px; min-width: 44px; flex: none; justify-content: center; padding: 0 6px; }
+.tab.pinned .title { display: none; }
 .tab.discarded .title { opacity: .55; font-style: italic; }
 .tab img { width: 14px; height: 14px; flex: none; }
 .tab .dot { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid var(--dim); border-top-color: transparent; animation: spin .8s linear infinite; }

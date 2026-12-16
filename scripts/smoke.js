@@ -127,6 +127,14 @@ const killApp = () => {
   const pwl = JSON.parse(await lib(`wisp.pwList('').then(r=>JSON.stringify(r))`));
   check('Login-Liste ist erreichbar (leer)', Array.isArray(pwl) && pwl.length === 0, JSON.stringify(pwl));
 
+  // Tab anheften (Tab-IDs sind nicht im DOM: alle durchprobieren, nicht vorhandene werden ignoriert)
+  for (let id = 1; id < 40; id++) await ui(`api.send({type:'pinTab',id:${id}})`);
+  const pinned = await waitFor(async () => (await ui(`document.querySelectorAll('.tab.pinned').length`)) > 0 ? true : null, 5000);
+  check('Tabs lassen sich anheften', !!pinned);
+  for (let id = 1; id < 40; id++) await ui(`api.send({type:'pinTab',id:${id}})`); // wieder lösen, sonst stimmt die Sitzungs-Prüfung nicht
+  const unpinned = await waitFor(async () => (await ui(`document.querySelectorAll('.tab.pinned').length`)) === 0 ? true : null, 5000);
+  check('Tabs lassen sich wieder lösen', !!unpinned);
+
   // Lesezeichen-Leiste
   await ui(`api.send({type:'toggleBookmarksBar'})`);
   const bar = await waitFor(async () => { const r = JSON.parse(await ui(`JSON.stringify({h:document.getElementById('bmbar').hidden,t:[...document.querySelectorAll('#bmbar button')].map(b=>b.textContent)})`)); return !r.h && r.t.includes('Imp A') ? r : null; }, 8000);

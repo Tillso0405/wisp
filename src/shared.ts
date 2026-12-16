@@ -5,6 +5,7 @@ export interface TabInfo {
   favicon: string;
   loading: boolean;
   discarded: boolean;
+  pinned: boolean;
 }
 
 export interface UiState {
@@ -50,4 +51,5 @@ export type UiCommand =
   | { type: 'openUpdate' }
   | { type: 'vpn' }
   | { type: 'toggleBookmarksBar' }
+  | { type: 'pinTab'; id: number }
   | { type: 'askAi'; kind: 'explain' | 'translate' | 'summarize' };

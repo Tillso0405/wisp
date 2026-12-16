@@ -591,6 +591,7 @@ function showTabMenu(id: number): void {
     { label: 'Neuer Tab', click: () => { tabs.open(); focusUrl(); } },
     { type: 'separator' },
     { label: 'Neu laden', click: () => { tabs.switchTo(id); tabs.active?.view?.webContents.reload(); } },
+    { label: t.pinned ? 'Tab lösen' : 'Tab anheften', click: () => tabs.togglePin(id) },
     { label: 'Duplizieren', click: () => tabs.duplicate(id) },
     { label: 'Tab schlafen legen', enabled: id !== tabs.activeId && !!t.view, click: () => tabs.discardById(id) },
     { type: 'separator' },
@@ -654,6 +655,7 @@ function onCommand(cmd: UiCommand): void {
     case 'reload': wc?.isLoading() ? wc.stop() : wc?.reload(); break;
     case 'toggleAdblock': toggleAdblock(); break;
     case 'toggleBookmarksBar': toggleBookmarksBar(); break;
+    case 'pinTab': tabs.togglePin(cmd.id); break;
     case 'toggleSidebar': sidebar.toggle(); break;
     case 'openAi': sidebar.open && sidebar.active === cmd.which ? sidebar.hide() : sidebar.show(cmd.which); break;
     case 'sleepSidebar': sidebar.sleep(); break;

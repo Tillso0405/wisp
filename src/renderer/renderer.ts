@@ -106,7 +106,7 @@ declare const api: {
     tablist.replaceChildren(
       ...s.tabs.map((t) => {
         const el = document.createElement('div');
-        el.className = 'tab' + (t.id === s.activeId ? ' active' : '') + (t.discarded ? ' discarded' : '');
+        el.className = 'tab' + (t.pinned ? ' pinned' : '') + (t.id === s.activeId ? ' active' : '') + (t.discarded ? ' discarded' : '');
         el.title = t.title + (t.discarded ? ' (schläft)' : '');
         el.oncontextmenu = (e) => { e.preventDefault(); send({ type: 'tabMenu', id: t.id }); };
         el.onmousedown = (e) => {
@@ -130,7 +130,9 @@ declare const api: {
         x.className = 'x';
         x.textContent = '×';
         x.onmousedown = (e) => { e.stopPropagation(); if (e.button === 0) send({ type: 'closeTab', id: t.id }); };
-        el.append(title, x);
+        if (t.pinned) {
+          if (!t.favicon && !t.loading) { const l = document.createElement('span'); l.textContent = (t.title || '•').trim().charAt(0).toUpperCase(); el.append(l); }
+        } else el.append(title, x);
         return el;
       }),
     );
