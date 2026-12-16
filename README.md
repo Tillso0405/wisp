@@ -129,3 +129,4 @@ MIT
 - **2.4** Datenschutz: "Browserdaten jetzt löschen" und optional "Beim Start löschen".
 - **2.5** Neue-Tab-Seite mit Kacheln aus den Lesezeichen.
 - **2.6** Neues Aussehen: einheitliche Symbole, leuchtender Fokus, aktiver Tab mit Akzentlinie, runde Adressleiste, neue Neue-Tab-Seite, vier neue Designs (Aurora, Nord, Sonnenuntergang, Mokka).
+- **2.7** Android bekommt fast alles vom Desktop: Einstellungen (17 Suchmaschinen, Designs, Textgröße), Lesezeichen und Verlauf mit HTML-Import, Neue-Tab-Seite mit Kacheln, Tabs wiederherstellen, Suche auf der Seite, Desktop-Ansicht, Teilen, Proxy, VPN-Anzeige, Standardbrowser, Update-Hinweis, KI: markierten Text erklären lassen (Textmenü, "Wisp: Mit KI erklären") und Seite zusammenfassen. Logins füllt das Android-Autofill (Google Passwörter, Bitwarden).

@@ -485,6 +485,7 @@ class MainActivity : AppCompatActivity() {
                 if (view.settings.userAgentString != want) { view.settings.userAgentString = want; view.loadUrl(u.toString()); return true }
             }
             if (sc == "http" || sc == "https" || sc == "about" || sc == "data" || sc == "blob") return false
+            if (sc == "intent" || sc == "android-app") return true // Seiten dürfen keine beliebigen App-Intents starten
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE))
             } catch (_: ActivityNotFoundException) {
