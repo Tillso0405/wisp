@@ -32,6 +32,14 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var pal: Palette
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    /** Auswahlfeld mit lesbarer Schrift im gewählten Design. */
+    private fun themedAdapter(items: List<String>) = object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item, items) {
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+            (super.getView(position, convertView, parent) as TextView).also { it.setTextColor(pal.fg) }
+        override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View =
+            (super.getDropDownView(position, convertView, parent) as TextView).also { it.setTextColor(pal.fg); it.setBackgroundColor(pal.field) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
@@ -73,7 +81,7 @@ class SettingsActivity : AppCompatActivity() {
         title("Suche")
         val names = SEARCH_PRESETS.keys.toList()
         val sp = Spinner(this)
-        sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, names + "Eigene Adresse")
+        sp.adapter = themedAdapter(names + "Eigene Adresse")
         val cur = SEARCH_PRESETS.entries.indexOfFirst { it.value == prefs.searchUrl }
         sp.setSelection(if (cur >= 0) cur else names.size)
         col.addView(sp)
@@ -94,7 +102,7 @@ class SettingsActivity : AppCompatActivity() {
         title("Design")
         val themeSp = Spinner(this)
         val keys = Palette.NAMES.keys.toList()
-        themeSp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, Palette.NAMES.values.toList())
+        themeSp.adapter = themedAdapter(Palette.NAMES.values.toList())
         themeSp.setSelection(keys.indexOf(prefs.theme).coerceAtLeast(0))
         themeSp.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
