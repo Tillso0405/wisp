@@ -141,6 +141,12 @@ const killApp = () => {
   check('Lesezeichen-Leiste zeigt importierte Lesezeichen', !!bar, JSON.stringify(bar));
   await ui(`api.send({type:'toggleBookmarksBar'})`);
 
+  // Neue-Tab-Seite mit Kacheln aus den Lesezeichen
+  await ui(`api.send({type:'newTab'})`);
+  const nt = await conn((t) => t.url.includes('newtab.html'));
+  const tiles = await waitFor(async () => { const r = JSON.parse(await nt(`JSON.stringify([...document.querySelectorAll('#tiles a')].map(a=>a.textContent))`)); return r.length ? r : null; }, 8000);
+  check('Neue-Tab-Seite zeigt Lesezeichen-Kacheln', !!tiles && tiles.some((x) => x.includes('Imp')), JSON.stringify(tiles));
+
   // wisp://-Adressen
   await nav('wisp://history');
   await waitFor(async () => (await tabTitles()).some((t) => /Bibliothek/.test(t)));

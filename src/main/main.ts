@@ -123,6 +123,7 @@ const host: Host = {
       void wc.executeJavaScript(`((u,p)=>{const vis=e=>e.offsetParent!==null;const set=(el,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));};const all=[...document.querySelectorAll('input')];const pw=all.find(e=>e.type==='password'&&vis(e));let user=null;if(pw){for(let j=all.indexOf(pw)-1;j>=0;j--){if(vis(all[j])&&/^(text|email|tel)$/.test(all[j].type)){user=all[j];break;}}}if(user&&u)set(user,u);if(pw)set(pw,p);return !!(user||pw);})(${JSON.stringify(sec.username)},${JSON.stringify(sec.password)})`).catch(() => false);
     },
   },
+  newTabTiles: () => bookmarks.list('').slice(0, 8).map((b) => ({ title: b.title, url: b.url })),
   zoomFor: (url) => {
     const o = originOf(url);
     return (o && zoomStore?.data[o]) || 0;

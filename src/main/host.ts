@@ -17,6 +17,7 @@ export interface Host {
   foundInPage(active: number, total: number): void;
   askAi(kind: 'explain' | 'translate' | 'summarize', text?: string): void;
   aiName(): string;
+  newTabTiles(): { title: string; url: string }[];
   zoomFor(url: string): number;
   logins: { forUrl: (url: string) => { id: string; username: string }[]; fill: (wc: import('electron').WebContents, id: string) => void };
 }

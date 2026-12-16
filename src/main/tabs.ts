@@ -140,6 +140,11 @@ export class TabManager {
       if (/^https?:/i.test(url)) this.host.visited(url, tab.title);
       this.host.changed();
     };
+    // Neue-Tab-Seite: Kacheln vom Hauptprozess einsetzen (die Seite selbst hat keine API)
+    wc.on('did-finish-load', () => {
+      if (wc.getURL().split('#')[0] !== NEWTAB_URL) return;
+      void wc.executeJavaScript(`window.renderTiles && window.renderTiles(${JSON.stringify(this.host.newTabTiles())})`).catch(() => undefined);
+    });
     wc.on('did-navigate', (_e, url) => {
       urlUpdate(url);
       const z = this.host.zoomFor(url);
