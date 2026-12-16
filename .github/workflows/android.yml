@@ -25,6 +25,9 @@ jobs:
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V=$(node -p "require('./package.json').version"); fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
+      - name: JVM-Tests
+        working-directory: android
+        run: gradle --no-daemon testDebugUnitTest
       - name: Debug-APK bauen (für den Emulator-Test)
         working-directory: android
         run: gradle --no-daemon assembleDebug -PwispVersion=${{ steps.v.outputs.version }}
@@ -62,6 +65,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: wisp-debug-apk
@@ -76,15 +80,9 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
-          script: |
-            adb install -r apk/*.apk
-            adb shell am start -W -n app.wisp.browser/.MainActivity -d https://example.com/
-            sleep 20
-            adb shell pidof app.wisp.browser
-            adb exec-out screencap -p > shot.png
-            adb logcat -d -s AndroidRuntime:E | head -30
+          script: bash .github/scripts/emu.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: emulator-screenshot
-          path: shot.png
+          name: emulator-screenshots
+          path: shots/*.png

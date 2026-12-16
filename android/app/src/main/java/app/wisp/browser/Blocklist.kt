@@ -62,13 +62,18 @@ class Blocklist(private val ctx: Context) {
         }.start()
     }
 
-    fun isBlocked(host: String?): Boolean {
-        if (!enabled || host == null) return false
-        var h = host.lowercase()
-        while (h.contains('.')) {
-            if (hosts.contains(h)) return true
-            h = h.substringAfter('.')
+    fun isBlocked(host: String?): Boolean = enabled && matches(hosts, host)
+
+    companion object {
+        /** Treffer, wenn der Host oder eine Oberdomain in der Liste steht. */
+        fun matches(hosts: Set<String>, host: String?): Boolean {
+            if (host == null) return false
+            var h = host.lowercase()
+            while (h.contains('.')) {
+                if (hosts.contains(h)) return true
+                h = h.substringAfter('.')
+            }
+            return false
         }
-        return false
     }
 }

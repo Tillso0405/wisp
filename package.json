@@ -1,6 +1,6 @@
 {
   "name": "wisp",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "description": "Wisp - schlanker, anpassbarer Browser mit KI-Seitenleiste und Adblocker",
   "main": "dist/main/main.js",
   "scripts": {

@@ -39,6 +39,14 @@
                 <data android:scheme="http" />
                 <data android:scheme="https" />
             </intent-filter>
+            <intent-filter android:label="Wisp: Mit KI erklären">
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
+
+        <activity android:name=".SettingsActivity" android:exported="true" android:label="Einstellungen" />
+        <activity android:name=".LibraryActivity" android:exported="true" android:label="Bibliothek" />
     </application>
 </manifest>
